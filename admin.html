@@ -204,6 +204,60 @@
     cursor: pointer;
   }
 
+  .stat__action:disabled {
+    opacity: .45;
+    cursor: default;
+  }
+
+  .stat__batch {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #EDF2F8;
+    color: var(--brand);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .stat__sub {
+    margin-top: 6px;
+    font-size: 11px;
+    font-weight: 300;
+    line-height: 1.5;
+    color: #8A8A8A;
+  }
+
+  .manual-input {
+    width: 100%;
+    height: 32px;
+    margin-top: 8px;
+    padding: 0 10px;
+    border: 1px solid #C7CBD2;
+    border-radius: 6px;
+    background: #FFFFFF;
+    font-family: inherit;
+    font-size: 13px;
+    color: #000000;
+    outline: none;
+  }
+
+  .manual-input:focus { border-color: var(--brand); }
+
+  .manual-code {
+    margin-top: 8px;
+    min-height: 19px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.4;
+    word-break: break-all;
+  }
+
+  .toolbar-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+  }
+
   .alert {
     background: var(--card);
     border-radius: 8px;
@@ -425,6 +479,16 @@
       return isFinite(n) ? n : 0;
     }
 
+    /* 转义，避免订单号或文案把 HTML 打断 */
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
+    /* 手动发码的输入与结果：重绘后要回填 */
+    var manualState = { order: '', text: '', color: '#6E7378' };
+
     function fetchJson(method, path, body, tokenOverride) {
       var ctrl  = new AbortController();
       var timer = setTimeout(function () { ctrl.abort(); }, 6000);
@@ -488,6 +552,7 @@
         state:    state,
         start:    created,
         opened:   (o.lastOpenAt || 0) * 1000,
+        billFrom: o.openCount > 0 ? from : 0,      /* 计时起点，0 表示未开门 */
         secs:     secs,
         fee:      Math.round(secs / 3600 * 0.05 * 100) / 100,
         category: o.category || ''
@@ -638,6 +703,11 @@
       var s      = cloud.session;
       var isReal = !!(cloud.orders && cloud.orders.length);
 
+      /* 刷新入口 */
+      html += '<div class="toolbar-row">' +
+        '<button class="stat__action" type="button" id="refreshBtn">刷新</button>' +
+      '</div>';
+
       /* 数据来源提示 */
       if (cloud.loaded && !isReal) {
         html += '<p class="demo-note" style="margin:0 0 10px">' +
@@ -647,19 +717,21 @@
       }
 
       /* 密码池：可分配 / 设备持有（历史作废只作参考） */
-      var spare, held, assignedN, voidedN, total;
+      var spare, held, assignedN, voidedN, total, batchN;
 
       if (s) {
         held      = toNum(s.issued);
         assignedN = toNum(s.assigned);
         voidedN   = toNum(s.voided);
+        batchN    = (s.pool && toNum(s.pool.batch)) || 0;
         spare     = Math.max(0, held - assignedN);
         total     = (s.pool && toNum(s.pool.count)) || (toNum(s.available) + held);
       } else {
-        spare     = toNum(localStorage.getItem('sf_pwd_pool')) || 100;
+        spare     = 100;               /* 离线演示固定 100，不读浏览器里的历史数字 */
         held      = spare;
         assignedN = 0;
         voidedN   = 0;
+        batchN    = 0;
         total     = spare;
       }
 
@@ -667,31 +739,35 @@
 
       html += '<div class="stat">' +
         '<div>' +
-          '<p class="stat__label">' + (s ? '应急密码池　可分配 / 设备持有' : '演示密码池余量') + '</p>' +
+          '<p class="stat__label">' + (s ? '应急密码池　可分配 / 设备持有' : '演示密码池余量') +
+            (s ? '<span class="stat__batch">批次 ' + batchN + '</span>' : '') +
+          '</p>' +
           '<p class="stat__value' + (low ? ' is-low' : '') + '">' +
             spare + ' / ' + held +
             '<span style="font-size:13px;color:#8A8A8A;font-weight:400">　共 ' + total + '</span>' +
           '</p>' +
-          (s
-            ? '<p style="font-size:11px;color:#8A8A8A;margin-top:6px;font-weight:300">' +
-                '本批已分配 ' + assignedN + ' · 历史作废 ' + voidedN + '（累计）</p>'
-            : '') +
+          '<p class="stat__sub">' +
+            (s
+              ? '本批已分配 ' + assignedN + ' · 历史作废 ' + voidedN + '（累计）· 每天 0 点自动整批更换'
+              : '离线演示数字，不代表真实卡池') +
+          '</p>' +
         '</div>' +
         '<button class="stat__action" type="button" id="refillBtn">' +
-          (s ? '立即补池' : '模拟补卡') +
+          (s ? '立即补池' : '离线不可用') +
         '</button>' +
       '</div>';
 
-      /* 一次性应急码 */
-      var emergency = null;
-      try { emergency = JSON.parse(localStorage.getItem('sf_emergency_code') || 'null'); } catch (e) {}
-
+      /* 手动发码：管理员代为申领，用户打不开门时电话告知 */
       html += '<div class="stat">' +
-        '<div>' +
-          '<p class="stat__label">应急码申领</p>' +
-          '<p class="stat__value">' + (s ? '云端下发' : (emergency ? emergency.code : '—')) + '</p>' +
+        '<div style="flex:1;min-width:0;margin-right:12px">' +
+          '<p class="stat__label">' + (s ? '手动发码（管理员代发）' : '演示码（仅本机）') + '</p>' +
+          '<input class="manual-input" id="manualOrder" type="text" ' +
+            'placeholder="输入订单号，如 ORD-1764…" value="' + esc(manualState.order) + '">' +
+          '<p class="manual-code" id="manualCode" style="color:' + manualState.color + '">' +
+            esc(manualState.text) +
+          '</p>' +
         '</div>' +
-        '<button class="stat__action" type="button" id="genCodeBtn">' + (s ? '说明' : '生成') + '</button>' +
+        '<button class="stat__action" type="button" id="manualBtn">' + (s ? '发码' : '生成') + '</button>' +
       '</div>';
 
       /* 异常告警 + 用户举报 */
@@ -749,8 +825,11 @@
               (o.device ? '　设备 ' + o.device : '') +
               '<br>下单 ' + (o.start ? hm(o.start) : '—') +
               (o.opened ? '　最近开锁 ' + hm(o.opened) : '') +
-              '　时长 ' + dur(o.secs) +
-              (o.fee ? '　费用 ¥ ' + Number(o.fee).toFixed(2) : '') +
+              (o.live && o.billFrom
+                ? '　<span class="js-dur" data-from="' + o.billFrom + '">时长 ' + dur(o.secs) +
+                  '　费用 ¥ ' + Number(o.fee).toFixed(2) + '</span>'
+                : '　时长 ' + dur(o.secs) +
+                  (o.fee ? '　费用 ¥ ' + Number(o.fee).toFixed(2) : '')) +
             '</p>';
 
           if (!killed && o.state !== '已完成') {
@@ -763,13 +842,26 @@
 
       panelOrders.innerHTML = html;
 
-      /* 补池：云端调 pool/seed，离线只动本地演示数字 */
+      /* 刷新 */
+      var refreshBtn = document.getElementById('refreshBtn');
+      if (refreshBtn) {
+        refreshBtn.addEventListener('click', function () {
+          var b = this;
+          b.disabled = true;
+          b.textContent = '刷新中...';
+          refreshCloud(function () {
+            b.disabled = false;
+            renderOrders();
+          });
+        });
+      }
+
+      /* 补池：离线时直接说明不可用，不再改假数字 */
       document.getElementById('refillBtn').addEventListener('click', function () {
         var btn = this;
 
         if (!s) {
-          localStorage.setItem('sf_pwd_pool', '100');
-          renderOrders();
+          alert('离线演示模式，无法操作云端密码池。\n请先确认服务已启动：' + ADMIN_API + '/api/health');
           return;
         }
 
@@ -780,7 +872,7 @@
 
         fetchJson('POST', '/api/admin/pool/seed', {})
           .then(function (r) {
-            var n = Number(r.count || 0);
+            var n = toNum(r.count);
             if (n >= 100) {
               alert('批次 ' + (r.batch || '—') + ' 已生成 ' + n + ' 个新码。\n' +
                     '设备上线后才会同步生效，之前下发的码全部作废。');
@@ -791,7 +883,7 @@
           .catch(function (err) {
             var msg = String((err && err.message) || err);
             if (/pool_empty|503|已空/.test(msg)) {
-              alert('补池失败：云端可用池已空。\n后端 seed 只搬运旧码、不生成新码（已知问题），需要队友补上生成逻辑。');
+              alert('补池失败：云端可用池已空（503）。\n请让后端确认 seed 是否重新生成新码。');
             } else {
               alert('补池失败：' + msg);
             }
@@ -803,19 +895,65 @@
           });
       });
 
-      /* 应急码：云端时代替为说明，离线时生成 5 位演示码 */
-      var genBtn = document.getElementById('genCodeBtn');
-      if (genBtn) {
-        genBtn.addEventListener('click', function () {
-          if (s) {
-            alert('应急码由用户在“蓝牙打不开”时向云端申领，后台不手动生成。\n申领记录需后端开放查询接口后再展示。');
+      /* 手动发码（在线）/ 演示码（离线） */
+      var manualBtn = document.getElementById('manualBtn');
+      if (manualBtn) {
+        manualBtn.addEventListener('click', function () {
+          var input = document.getElementById('manualOrder');
+          var box   = document.getElementById('manualCode');
+          var orderId = (input && input.value ? input.value : '').trim();
+
+          manualState.order = orderId;
+
+          /* 离线：只生成本机演示码，供 unlock 演示流程用 */
+          if (!s) {
+            var demo = String(Math.floor(10000 + Math.random() * 90000));
+            try {
+              localStorage.setItem('sf_emergency_code', JSON.stringify({ code: demo, at: Date.now() }));
+            } catch (e) {}
+            manualState.text  = '演示码 ' + demo + '（仅本机演示用）';
+            manualState.color = '#C0392B';
+            renderOrders();
             return;
           }
-          var code = String(Math.floor(10000 + Math.random() * 90000));
-          try {
-            localStorage.setItem('sf_emergency_code', JSON.stringify({ code: code, at: Date.now() }));
-          } catch (e) {}
-          renderOrders();
+
+          if (!orderId) {
+            manualState.text  = '请先输入订单号';
+            manualState.color = '#C0392B';
+            renderOrders();
+            return;
+          }
+
+          manualBtn.disabled = true;
+          manualState.text  = '正在向云端申领…';
+          manualState.color = '#6E7378';
+          if (box) { box.textContent = manualState.text; box.style.color = manualState.color; }
+
+          fetchJson('POST', '/api/emergency/request', { orderId: orderId })
+            .then(function (d) {
+              var code = String(d.code || '');
+              manualState.text  = code ? ('密码 ' + code + '　已在门锁内，输入后按 #') : '云端没有返回密码';
+              manualState.color = code ? '#205285' : '#C0392B';
+            })
+            .catch(function (err) {
+              var msg = String((err && err.message) || err);
+              if (/404|order_not_found|不存在/.test(msg)) {
+                manualState.text = '找不到这个订单号';
+              } else if (/403|order_inactive|不可用/.test(msg)) {
+                manualState.text = '该订单未缴费或已结束，不能发码';
+              } else if (/409|already_requested|申请过/.test(msg)) {
+                manualState.text = '该订单已申领过，同一个码只发一次';
+              } else if (/503|device_pool_empty|补池/.test(msg)) {
+                manualState.text = '门锁里没有备用码，需要先补池';
+              } else {
+                manualState.text = '连不上云端：' + msg;
+              }
+              manualState.color = '#C0392B';
+            })
+            .finally(function () {
+              manualBtn.disabled = false;
+              refreshCloud(renderOrders);
+            });
         });
       }
 
@@ -920,6 +1058,30 @@
       });
     });
 
+    /* 进行中订单的时长每秒刷新（只改数字，不重绘卡片） */
+    function tickDurs() {
+      var nodes = panelOrders.querySelectorAll('.js-dur');
+      for (var i = 0; i < nodes.length; i++) {
+        var from = Number(nodes[i].getAttribute('data-from'));
+        if (!from) continue;
+
+        var secs = Math.max(0, Math.floor((Date.now() - from) / 1000));
+        nodes[i].textContent = '时长 ' + dur(secs) +
+          '　费用 ¥ ' + (Math.round(secs / 3600 * 0.05 * 100) / 100).toFixed(2);
+      }
+    }
+
+    setInterval(tickDurs, 1000);
+
+    /* 每 30 秒自动刷新一次：页面隐藏或正在输入订单号时跳过 */
+    setInterval(function () {
+      if (typeof document.hidden !== 'undefined' && document.hidden) return;
+      var ae = document.activeElement;
+      if (ae && ae.id === 'manualOrder') return;
+      if (!cloud.loaded && !adminToken) return;
+      refreshCloud(renderOrders);
+    }, 30000);
+
     /* ================= 5. 设备体检 / 需求分析 ================= */
     function post(url, body, done) {
       var ctrl  = new AbortController();
@@ -976,7 +1138,7 @@
           date: new Date().toISOString().slice(0, 10),
           open_success: 80,
           open_fail: 25,
-          remaining_temp_passwords: Number(localStorage.getItem('sf_pwd_pool') || 1000),
+          remaining_temp_passwords: (cloud.session && toNum(cloud.session.issued)) || 100,
           large_grid_usage: '98%',
           small_grid_usage: '15%'
         };

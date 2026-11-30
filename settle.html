@@ -352,7 +352,7 @@
 
           list.unshift({
             code:     localStorage.getItem('selectedGrid') || '',
-            no:       localStorage.getItem('sf_order_no') || '',
+            no:       localStorage.getItem('sf_real_order') || localStorage.getItem('sf_order_no') || '',
             category: localStorage.getItem('sf_category') || '',
             start:    start,
             end:      end,

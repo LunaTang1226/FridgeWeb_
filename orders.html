@@ -249,6 +249,10 @@
     var startTs = Number(localStorage.getItem('sf_start_time'));
     var pending = localStorage.getItem('sf_pending_pay') === '1';
 
+    /* 有云端订单号就优先用云端号，管理员按号能查到 */
+    var realId = '';
+    try { realId = localStorage.getItem('sf_real_order') || ''; } catch (e) {}
+
     if (grid && orderNo) {
       var state, filter, stamp, href;
 
@@ -272,13 +276,15 @@
       }
 
       orders.push({
-        code:  grid,
-        state: state,
-        filter: filter,
-        no:    orderNo,
-        time:  hm(stamp),
-        endTime: '',
-        href:  href
+        code:     grid,
+        state:    state,
+        filter:   filter,
+        no:       realId || orderNo,
+        isLocal:  !realId,
+        billFrom: startTs || created || 0,      /* 计时起点（毫秒） */
+        time:     hm(stamp),
+        endTime:  '',
+        href:     href
       });
     }
 
@@ -322,12 +328,17 @@
             '</div>'
           : '';
 
+        var liveDur = (o.billFrom && (o.filter === 'using' || o.filter === 'pay'))
+          ? '<br>已用时长：<span class="js-dur" data-from="' + o.billFrom + '">--:--:--</span>'
+          : '';
+
         return '<article class="order">' +
           '<div class="order__head">' +
             '<span class="order__code">格口 ' + o.code + '</span>' +
             '<span class="order__state">' + o.state + '</span>' +
           '</div>' +
-          '<p class="order__meta">订单编号：' + o.no + '<br>开锁时间：' + timeLine + '</p>' +
+          '<p class="order__meta">订单编号：' + o.no + (o.isLocal ? '（本地）' : '') +
+            '<br>开锁时间：' + timeLine + liveDur + '</p>' +
           foot +
         '</article>';
       }).join('');
@@ -345,6 +356,26 @@
     });
 
     render();
+
+    /* 使用中订单的时长每秒刷新（只改数字，不重绘列表） */
+    function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+    function tickDur() {
+      var nodes = document.querySelectorAll('.js-dur');
+      for (var i = 0; i < nodes.length; i++) {
+        var from = Number(nodes[i].getAttribute('data-from'));
+        if (!from) continue;
+
+        var total = Math.max(0, Math.floor((Date.now() - from) / 1000));
+        nodes[i].textContent =
+          pad2(Math.floor(total / 3600)) + ':' +
+          pad2(Math.floor((total % 3600) / 60)) + ':' +
+          pad2(total % 60);
+      }
+    }
+
+    tickDur();
+    setInterval(tickDur, 1000);
 
   })();
 </script>
