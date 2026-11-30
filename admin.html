@@ -467,7 +467,7 @@
 
     /* ================= 0. 云端接口 ================= */
     var ADMIN_API  = (window.FRIDGE_API && FRIDGE_API.lock) || 'https://lock.fridge-cloud.top';
-    var adminToken = sessionStorage.getItem('sf_admin_tk') || '';
+    var adminToken = localStorage.getItem('sf_admin_tk') || '';
     var USE_OFFLINE = false;            /* 连不上后端时切到本机演示数据 */
 
     /* 云端数据缓存 */
@@ -505,7 +505,12 @@
       })
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
-          if (!res.ok) throw new Error((data && data.message) || ('HTTP ' + res.status));
+          if (!res.ok) {
+            var e = new Error((data && data.message) || ('HTTP ' + res.status));
+            e.status = res.status;
+            e.data = data;          /* 保留响应体，409 时能拿到原码 */
+            throw e;
+          }
           return data;
         });
       })
@@ -555,7 +560,9 @@
         billFrom: o.openCount > 0 ? from : 0,      /* 计时起点，0 表示未开门 */
         secs:     secs,
         fee:      Math.round(secs / 3600 * 0.05 * 100) / 100,
-        category: o.category || ''
+        category: o.category || '',
+        emgCode:  o.emergencyCode || '',
+        emgAt:    (o.emergencyRequestedAt || 0) * 1000
       };
     }
 
@@ -572,7 +579,7 @@
     if (adminToken) {
       login.hidden = true;
       refreshCloud(renderOrders);
-    } else if (sessionStorage.getItem('sf_admin_ok') === '1') {
+    } else if (localStorage.getItem('sf_admin_ok') === '1') {
       USE_OFFLINE = true;
       cloud.loaded = true;
       login.hidden = true;
@@ -588,8 +595,8 @@
       fetchJson('GET', '/api/admin/orders', undefined, v)
         .then(function (d) {
           adminToken = v;
-          sessionStorage.setItem('sf_admin_tk', v);
-          sessionStorage.removeItem('sf_admin_ok');
+          localStorage.setItem('sf_admin_tk', v);
+          localStorage.removeItem('sf_admin_ok');
           login.hidden = true;
           cloud.orders = (d && d.orders) || [];
           refreshCloud(renderOrders);
@@ -607,7 +614,7 @@
           if (window.confirm('连不上服务器（' + msg + '）。\n进入离线演示模式？演示数据只存在本机浏览器。')) {
             USE_OFFLINE = true;
             cloud.loaded = true;
-            sessionStorage.setItem('sf_admin_ok', '1');
+            localStorage.setItem('sf_admin_ok', '1');
             login.hidden = true;
             renderOrders();
           }
@@ -830,6 +837,9 @@
                   '　费用 ¥ ' + Number(o.fee).toFixed(2) + '</span>'
                 : '　时长 ' + dur(o.secs) +
                   (o.fee ? '　费用 ¥ ' + Number(o.fee).toFixed(2) : '')) +
+              (o.emgCode
+                ? '<br>应急码 ' + esc(o.emgCode) + (o.emgAt ? '（' + hm(o.emgAt) + ' 申领，当天有效）' : '（当天有效）')
+                : '') +
             '</p>';
 
           if (!killed && o.state !== '已完成') {
@@ -932,7 +942,7 @@
           fetchJson('POST', '/api/emergency/request', { orderId: orderId })
             .then(function (d) {
               var code = String(d.code || '');
-              manualState.text  = code ? ('密码 ' + code + '　已在门锁内，输入后按 #') : '云端没有返回密码';
+              manualState.text  = code ? ('密码 ' + code + '　已在门锁内，当天有效，输入后按 #') : '云端没有返回密码';
               manualState.color = code ? '#205285' : '#C0392B';
             })
             .catch(function (err) {
@@ -942,7 +952,10 @@
               } else if (/403|order_inactive|不可用/.test(msg)) {
                 manualState.text = '该订单未缴费或已结束，不能发码';
               } else if (/409|already_requested|申请过/.test(msg)) {
-                manualState.text = '该订单已申领过，同一个码只发一次';
+                var oc = (err && err.data && err.data.code) ? String(err.data.code) : '';
+                manualState.text = oc
+                  ? ('这单之前发过，原码 ' + oc + '（当天有效，可直接念给用户）')
+                  : '该订单已申领过，且接口没带回原码，请联系后端';
               } else if (/503|device_pool_empty|补池/.test(msg)) {
                 manualState.text = '门锁里没有备用码，需要先补池';
               } else {

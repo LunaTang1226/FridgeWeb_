@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>我的订单</title>
+<script src="config.js"></script>
+<script src="user.js"></script>
 <style>
   /* ============ 全局 ============ */
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -308,18 +310,23 @@
 
     var listEl = document.getElementById('list');
     var current = 'all';
+    var cloudNote = '';          /* 云端查询为空或失败时的提示 */
 
     function render() {
       var shown = orders.filter(function (o) {
         return current === 'all' || o.filter === current;
       });
 
+      var noteHtml = cloudNote
+        ? '<p class="empty" style="margin-bottom:10px;font-size:12px">' + cloudNote + '</p>'
+        : '';
+
       if (!shown.length) {
-        listEl.innerHTML = '<p class="empty">暂无订单</p>';
+        listEl.innerHTML = noteHtml + '<p class="empty">暂无订单</p>';
         return;
       }
 
-      listEl.innerHTML = shown.map(function (o) {
+      listEl.innerHTML = noteHtml + shown.map(function (o) {
         var timeLine = o.endTime ? (o.time + ' - ' + o.endTime) : o.time;
 
         var foot = o.href
@@ -344,6 +351,62 @@
       }).join('');
     }
 
+    /* 云端订单 → 页面结构 */
+    function mapCloudOrder(o) {
+      var created = (o.createdAt || 0) * 1000;
+      var ended   = (o.endedAt || 0) * 1000;
+      var start   = ((o.depositedAt || 0) * 1000) || created;
+
+      var isClosed = o.status === 'closed';
+      var isActive = o.status === 'active';
+
+      return {
+        code:     o.grid || '—',
+        state:    isClosed ? '已完成' : (isActive ? '使用中' : '待使用'),
+        filter:   isClosed ? 'done' : (isActive ? 'using' : 'todo'),
+        no:       o.orderId || '—',
+        isLocal:  false,
+        billFrom: (!isClosed && o.openCount > 0) ? start : 0,
+        time:     created ? hm(created) : '—',
+        endTime:  ended ? hm(ended) : '',
+        href:     isClosed ? '' : (isActive ? 'using.html' : 'unlock.html')
+      };
+    }
+
+    /* 拉云端订单：查到就用云端替换，查不到或连不上就保留本机记录 */
+    function fetchCloudOrders() {
+      var uid = (window.SF_USER && SF_USER.uid) || '';
+      if (!uid) return;
+
+      var API = (window.FRIDGE_API && FRIDGE_API.lock) || 'https://lock.fridge-cloud.top';
+      var ctrl  = new AbortController();
+      var timer = setTimeout(function () { ctrl.abort(); }, 6000);
+
+      fetch(API + '/api/orders?uid=' + encodeURIComponent(uid), { signal: ctrl.signal })
+        .then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (data) {
+            if (!res.ok) throw new Error((data && data.message) || ('HTTP ' + res.status));
+            return data;
+          });
+        })
+        .then(function (data) {
+          var list = (data && data.orders) || [];
+          if (!list.length) {
+            cloudNote = '云端暂无记录，下面显示本机记录';
+            return;
+          }
+          orders = list.map(mapCloudOrder);
+          cloudNote = '';
+        })
+        .catch(function () {
+          cloudNote = '未连上云端，下面显示本机记录';
+        })
+        .finally(function () {
+          clearTimeout(timer);
+          render();
+        });
+    }
+
     var tabBtns = Array.prototype.slice.call(document.querySelectorAll('#tabs button'));
 
     tabBtns.forEach(function (btn) {
@@ -356,6 +419,8 @@
     });
 
     render();
+
+    fetchCloudOrders();          /* 先显示本机记录，再尝试用云端数据覆盖 */
 
     /* 使用中订单的时长每秒刷新（只改数字，不重绘列表） */
     function pad2(n) { return n < 10 ? '0' + n : String(n); }

@@ -275,7 +275,7 @@
       <div class="pwd-cloud" id="pwdCloud" hidden>
         <p class="pwd-cloud__label">云端下发的一次性密码</p>
         <p class="pwd-cloud__code" id="pwdCloudCode">—</p>
-        <p class="pwd-cloud__note">在门锁键盘上输入这 5 位，按 # 确认</p>
+        <p class="pwd-cloud__note">在门锁键盘上输入这 5 位，按 # 确认 · 密码当天有效</p>
       </div>
       <input class="pwd-input" id="pwdInput" type="text" inputmode="numeric"
              autocomplete="off" maxlength="5" placeholder="请输入 5 位一次性密码">
@@ -412,7 +412,7 @@
         .then(function (d) {
           var code = String(d.code || '');
           if (code) saveCachedCode(orderId, code);
-          showCloudCode(code, '密码已下发，输入后点「确认开锁」');
+          showCloudCode(code, '密码已下发（当天有效），输入后点「确认开锁」');
         })
         .catch(function (err) {
           var msg = String((err && err.message) || err);
@@ -422,9 +422,15 @@
           } else if (/403|order_inactive|不可用/.test(msg)) {
             setHint('这单未缴费或已结束，不能申领密码', true);
           } else if (/409|already_requested|申请过/.test(msg)) {
-            var old = readCachedCode(orderId);
-            if (old) showCloudCode(old, '本单已申领过，这是刚才下发的密码');
-            else setHint('本单已申领过密码，本机没有记录，请联系管理员', true);
+            var oc = (err && err.data && err.data.code) ? String(err.data.code) : '';
+            if (oc) {
+              saveCachedCode(orderId, oc);
+              showCloudCode(oc, '本单之前申领过，这是原码（当天有效）');
+            } else {
+              var old = readCachedCode(orderId);
+              if (old) showCloudCode(old, '本单已申领过，这是刚才下发的密码');
+              else setHint('本单已申领过密码，本机没有记录，请联系管理员', true);
+            }
           } else if (/503|device_pool_empty|补池/.test(msg)) {
             setHint('云端备用码已用完，请联系管理员补池', true);
           } else {
@@ -462,7 +468,12 @@
       })
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
-          if (!res.ok) throw new Error(data.message || ('HTTP ' + res.status));
+          if (!res.ok) {
+            var e = new Error(data.message || ('HTTP ' + res.status));
+            e.status = res.status;
+            e.data = data;          /* 保留响应体：409 时会带回原码 */
+            throw e;
+          }
           return data;
         });
       })
