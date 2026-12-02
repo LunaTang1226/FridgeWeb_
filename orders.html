@@ -201,6 +201,116 @@
     font-weight: 300;
     color: #A9AEB6;
   }
+/* ============ 同步码 ============ */
+  .sync-btn {
+    position: absolute;
+    right: 10px;
+    top: 34px;
+    z-index: 4;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--brand);
+    border-radius: 13px;
+    background: #FFFFFF;
+    color: var(--brand);
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .sync-mask {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    background: rgba(0, 0, 0, .45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sync-mask[hidden] { display: none; }
+
+  .sync-box {
+    width: 280px;
+    background: #FFFFFF;
+    border-radius: 14px;
+    padding: 20px 18px 16px;
+    text-align: center;
+  }
+
+  .sync-box__title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #000000;
+  }
+
+  .sync-box__code {
+    margin-top: 12px;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--brand);
+    word-break: break-all;
+  }
+
+  .sync-box__tip {
+    margin-top: 8px;
+    font-size: 11px;
+    font-weight: 300;
+    line-height: 1.5;
+    color: #8A8A8A;
+  }
+
+  .sync-box__btn {
+    width: 100%;
+    height: 38px;
+    margin-top: 10px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--btn);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .sync-box__btn--ghost {
+    background: #EDF2F8;
+    color: var(--brand);
+  }
+
+  .sync-box__input {
+    width: 100%;
+    height: 38px;
+    margin-top: 10px;
+    padding: 0 10px;
+    border: 1px solid #C7CBD2;
+    border-radius: 7px;
+    font-family: inherit;
+    font-size: 13px;
+    outline: none;
+  }
+
+  .sync-box__input:focus { border-color: var(--brand); }
+
+  .sync-box__msg {
+    margin-top: 8px;
+    min-height: 14px;
+    font-size: 11px;
+    color: #205285;
+  }
+
+  .sync-box__close {
+    margin-top: 6px;
+    border: 0;
+    background: none;
+    color: #A9AEB6;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
 </style>
 </head>
 <body>
@@ -213,6 +323,8 @@
       </svg>
     </a>
 
+    <button class="sync-btn" type="button" id="syncBtn">同步码</button>
+
     <h1 class="title">我的订单</h1>
 
     <div class="tabs" id="tabs">
@@ -224,6 +336,21 @@
     </div>
 
     <div class="list" id="list"></div>
+
+    <!-- 同步码浮层：显示自己的编号，或用别人的编号找回 -->
+    <div class="sync-mask" id="syncMask" hidden>
+      <div class="sync-box">
+        <p class="sync-box__title">我的同步码</p>
+        <p class="sync-box__code" id="syncCode">—</p>
+        <p class="sync-box__tip">换设备时，在新设备输入这串码，就能找回你的订单</p>
+        <button class="sync-box__btn" type="button" id="syncCopy">复制同步码</button>
+        <input class="sync-box__input" id="syncInput" type="text"
+               placeholder="输入同步码，如 sf_7k3m9x2p" autocomplete="off">
+        <button class="sync-box__btn sync-box__btn--ghost" type="button" id="syncApply">用这个码找回</button>
+        <p class="sync-box__msg" id="syncMsg"></p>
+        <button class="sync-box__close" type="button" id="syncClose">关闭</button>
+      </div>
+    </div>
 
   </main>
 
@@ -421,6 +548,90 @@
     render();
 
     fetchCloudOrders();          /* 先显示本机记录，再尝试用云端数据覆盖 */
+
+    /* ---------------- 同步码：换设备找回订单 ---------------- */
+    var syncBtn   = document.getElementById('syncBtn');
+    var syncMask  = document.getElementById('syncMask');
+    var syncCode  = document.getElementById('syncCode');
+    var syncInput = document.getElementById('syncInput');
+    var syncMsg   = document.getElementById('syncMsg');
+
+    function renderSyncCode() {
+      syncCode.textContent = (window.SF_USER && SF_USER.uid) || '—';
+    }
+
+    function setSyncMsg(text, color) {
+      syncMsg.textContent = text;
+      syncMsg.style.color = color || '#205285';
+    }
+
+    if (syncBtn) {
+      syncBtn.addEventListener('click', function () {
+        renderSyncCode();
+        setSyncMsg('');
+        syncInput.value = '';
+        syncMask.hidden = false;
+      });
+    }
+
+    if (syncMask) {
+      syncMask.addEventListener('click', function (e) {
+        if (e.target === syncMask) syncMask.hidden = true;
+      });
+    }
+
+    var syncClose = document.getElementById('syncClose');
+    if (syncClose) {
+      syncClose.addEventListener('click', function () { syncMask.hidden = true; });
+    }
+
+    var syncCopy = document.getElementById('syncCopy');
+    if (syncCopy) {
+      syncCopy.addEventListener('click', function () {
+        var v = (window.SF_USER && SF_USER.uid) || '';
+        if (!v) return;
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(v).then(function () {
+            setSyncMsg('已复制，可以发给自己或记下来');
+          }, function () {
+            setSyncMsg('复制失败，请长按上面的码手动复制', '#C0392B');
+          });
+          return;
+        }
+
+        try {
+          var range = document.createRange();
+          range.selectNodeContents(syncCode);
+          var sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          document.execCommand('copy');
+          setSyncMsg('已复制');
+        } catch (e) {
+          setSyncMsg('请长按上面的码手动复制', '#C0392B');
+        }
+      });
+    }
+
+    var syncApply = document.getElementById('syncApply');
+    if (syncApply) {
+      syncApply.addEventListener('click', function () {
+        var v = (syncInput.value || '').trim().toLowerCase();
+
+        if (!window.SF_USER || !SF_USER.set(v)) {
+          setSyncMsg('格式不对，应该是 sf_ 开头加字母数字（8～20 位）', '#C0392B');
+          return;
+        }
+
+        renderSyncCode();
+        syncInput.value = '';
+        setSyncMsg('已切换，正在重新拉取订单…');
+        fetchCloudOrders();
+
+        setTimeout(function () { syncMask.hidden = true; }, 800);
+      });
+    }
 
     /* 使用中订单的时长每秒刷新（只改数字，不重绘列表） */
     function pad2(n) { return n < 10 ? '0' + n : String(n); }

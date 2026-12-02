@@ -254,9 +254,26 @@
 
   .toolbar-row {
     display: flex;
-    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
     margin-bottom: 8px;
   }
+
+  .filter-input {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid #C7CBD2;
+    border-radius: 6px;
+    background: #FFFFFF;
+    font-family: inherit;
+    font-size: 12px;
+    color: #000000;
+    outline: none;
+  }
+
+  .filter-input:focus { border-color: var(--brand); }
 
   .alert {
     background: var(--card);
@@ -489,6 +506,9 @@
     /* 手动发码的输入与结果：重绘后要回填 */
     var manualState = { order: '', text: '', color: '#6E7378' };
 
+    /* 订单筛选：按订单号 / 用户编号 / 格口过滤 */
+    var adminFilter = '';
+
     function fetchJson(method, path, body, tokenOverride) {
       var ctrl  = new AbortController();
       var timer = setTimeout(function () { ctrl.abort(); }, 6000);
@@ -562,7 +582,8 @@
         fee:      Math.round(secs / 3600 * 0.05 * 100) / 100,
         category: o.category || '',
         emgCode:  o.emergencyCode || '',
-        emgAt:    (o.emergencyRequestedAt || 0) * 1000
+        emgAt:    (o.emergencyRequestedAt || 0) * 1000,
+        uid:      o.uid || ''
       };
     }
 
@@ -707,11 +728,24 @@
       var term   = getTerminated();
       var html   = '';
 
+      /* 筛选：订单号 / 用户编号 / 格口 */
+      var kw = adminFilter.trim().toLowerCase();
+      if (kw) {
+        orders = orders.filter(function (o) {
+          return (o.no || '').toLowerCase().indexOf(kw) >= 0
+              || (o.uid || '').toLowerCase().indexOf(kw) >= 0
+              || (o.code || '').toLowerCase().indexOf(kw) >= 0;
+        });
+      }
+
       var s      = cloud.session;
       var isReal = !!(cloud.orders && cloud.orders.length);
 
       /* 刷新入口 */
       html += '<div class="toolbar-row">' +
+        '<input class="filter-input" id="filterInput" type="text" ' +
+          'placeholder="筛订单号 / 用户 / 格口" value="' + esc(adminFilter) + '">' +
+        '<button class="stat__action" type="button" id="filterBtn">筛选</button>' +
         '<button class="stat__action" type="button" id="refreshBtn">刷新</button>' +
       '</div>';
 
@@ -830,6 +864,7 @@
             '</div>' +
             '<p class="order__meta">格口 ' + o.code +
               (o.device ? '　设备 ' + o.device : '') +
+              (o.uid ? '　用户 ' + esc(String(o.uid).slice(-8)) : '') +
               '<br>下单 ' + (o.start ? hm(o.start) : '—') +
               (o.opened ? '　最近开锁 ' + hm(o.opened) : '') +
               (o.live && o.billFrom
@@ -851,6 +886,26 @@
       }
 
       panelOrders.innerHTML = html;
+
+      /* 筛选 */
+      var filterBtn = document.getElementById('filterBtn');
+      if (filterBtn) {
+        filterBtn.addEventListener('click', function () {
+          var inp = document.getElementById('filterInput');
+          adminFilter = inp ? inp.value : '';
+          renderOrders();
+        });
+      }
+
+      var filterInput = document.getElementById('filterInput');
+      if (filterInput) {
+        filterInput.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') {
+            adminFilter = this.value;
+            renderOrders();
+          }
+        });
+      }
 
       /* 刷新 */
       var refreshBtn = document.getElementById('refreshBtn');
