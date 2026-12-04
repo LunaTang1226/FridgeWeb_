@@ -41,25 +41,36 @@
     box-shadow: 0 8px 32px rgba(0, 0, 0, .10);
   }
 
-  /* ============ 左上角返回箭头 ============ */
+  /* ============ 固定头部（返回 + 标题 + 分割线） ============ */
+  .head {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 76px;
+    z-index: 5;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+
   .back {
     position: absolute;
-    left: 8px;                          /* 视觉中心对准内容左边缘 24px */
-    top: 0;
-    width: 32px;
-    height: 32px;
+    left: 12px;
+    top: 18px;
+    width: 40px;
+    height: 40px;
     display: flex;
     align-items: center;
     justify-content: center;
     color: #2B2E33;
     text-decoration: none;
     -webkit-tap-highlight-color: transparent;
-    z-index: 3;
+    z-index: 6;
   }
 
   .back svg {
-    width: 18px;
-    height: 18px;
+    width: 23px;
+    height: 23px;
     display: block;
     stroke: currentColor;
     stroke-width: 2;
@@ -68,25 +79,30 @@
     fill: none;
   }
 
-  /* ============ 可滚动的正文区 ============ */
-  .scroll {
-    position: absolute;
-    inset: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding-bottom: 230px;              /* 预留底部固定区高度 */
-    scrollbar-width: none;
-  }
-  .scroll::-webkit-scrollbar { display: none; }
-
-  /* 页面标题：16px / regular / 左 24 / 上 32 */
   .page-title {
-    margin: 32px 24px 0;
-    font-size: 16px;
-    font-weight: 400;
+    position: absolute;
+    left: 64px;
+    top: 30px;
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
     line-height: 1;
     color: var(--ink);
   }
+
+  /* ============ 可滚动的正文区（分割线以下才滚动） ============ */
+  .scroll {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 77px;
+    bottom: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0 0 230px;              /* 预留底部固定区高度 */
+    scrollbar-width: none;
+  }
+  .scroll::-webkit-scrollbar { display: none; }
 
   /* 极细分割线：宽 347.08 / 高 0 / #DDDADA */
   .rule {
@@ -206,13 +222,13 @@
   .agree:checked::after {
     content: "";
     position: absolute;
-    left: 6px;
-    top: 4px;
+    left: 50%;
+    top: 50%;
     width: 4px;
     height: 8px;
     border: solid #FFFFFF;
     border-width: 0 2px 2px 0;
-    transform: rotate(45deg);
+    transform: translate(-50%, -50%) rotate(45deg);
   }
 
   /* 下一步按钮：265 × 48 / 圆角 7 / 距底 58 */
@@ -248,19 +264,18 @@
 
   <main class="phone">
 
-    <!-- 返回首页 -->
-    <a class="back" href="index.html" aria-label="返回">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M15 5 8 12l7 7" />
-      </svg>
-    </a>
+    <!-- 固定头部：返回 + 标题 + 分割线 -->
+    <header class="head">
+      <a class="back" href="index.html" aria-label="返回">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M15 5 8 12l7 7" />
+        </svg>
+      </a>
+      <h1 class="page-title">使用手册</h1>
+    </header>
 
     <!-- 正文（可滚动） -->
     <div class="scroll">
-
-      <h1 class="page-title">使用手册</h1>
-
-      <hr class="rule">
 
       <h2 class="sec-title">【使用流程】</h2>
       <ol class="sec-list">
