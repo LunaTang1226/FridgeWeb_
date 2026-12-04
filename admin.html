@@ -457,14 +457,15 @@
     <h1 class="title">管理员</h1>
 
     <div class="tabs">
-      <button type="button" class="is-active" data-tab="orders">全部订单</button>
+      <button type="button" class="is-active" data-tab="overview">概览</button>
       <button type="button" data-tab="device">设备体检</button>
       <button type="button" data-tab="demand">需求分析</button>
     </div>
 
-    <div class="panel" id="panel-orders"></div>
+    <div class="panel" id="panel-overview"></div>
 
     <div class="panel" id="panel-device" hidden>
+      <div class="alert" id="alertBox"></div>
       <div class="overview" id="overview"></div>
       <div class="result-card is-empty" id="deviceResult">尚未获取，点击下方按钮生成体检单</div>
       <button class="fetch-btn" type="button" id="deviceBtn">获取设备体检单</button>
@@ -583,7 +584,8 @@
         category: o.category || '',
         emgCode:  o.emergencyCode || '',
         emgAt:    (o.emergencyRequestedAt || 0) * 1000,
-        uid:      o.uid || ''
+        uid:      o.uid || '',
+        endReason: o.endReason || ''
       };
     }
 
@@ -668,6 +670,32 @@
       catch (e) { return null; }
     }
 
+    /* 终止记录统一读成数组：兼容旧的“只存一单”格式 */
+    function getTerminatedList() {
+      var out = [];
+
+      try {
+        var one = JSON.parse(localStorage.getItem('sf_terminated') || 'null');
+        if (one && one.no) out.push(one);
+      } catch (e) {}
+
+      try {
+        var arr = JSON.parse(localStorage.getItem('sf_terminated_list') || '[]');
+        if (Array.isArray(arr)) {
+          arr.forEach(function (x) {
+            if (x && x.no && !out.some(function (y) { return y.no === x.no; })) out.push(x);
+          });
+        }
+      } catch (e) {}
+
+      return out;
+    }
+
+    function isTerminated(no) {
+      if (!no) return false;
+      return getTerminatedList().some(function (x) { return x.no === no; });
+    }
+
     function loadOrders() {
       var list = [];
 
@@ -721,43 +749,10 @@
     }
 
     /* ================= 3. 渲染订单面板 ================= */
-    var panelOrders = document.getElementById('panel-orders');
+    var panelOrders = document.getElementById('panel-overview');
 
-    function renderOrders() {
-      var orders = currentOrders();
-      var term   = getTerminated();
-      var html   = '';
-
-      /* 筛选：订单号 / 用户编号 / 格口 */
-      var kw = adminFilter.trim().toLowerCase();
-      if (kw) {
-        orders = orders.filter(function (o) {
-          return (o.no || '').toLowerCase().indexOf(kw) >= 0
-              || (o.uid || '').toLowerCase().indexOf(kw) >= 0
-              || (o.code || '').toLowerCase().indexOf(kw) >= 0;
-        });
-      }
-
-      var s      = cloud.session;
-      var isReal = !!(cloud.orders && cloud.orders.length);
-
-      /* 刷新入口 */
-      html += '<div class="toolbar-row">' +
-        '<input class="filter-input" id="filterInput" type="text" ' +
-          'placeholder="筛订单号 / 用户 / 格口" value="' + esc(adminFilter) + '">' +
-        '<button class="stat__action" type="button" id="filterBtn">筛选</button>' +
-        '<button class="stat__action" type="button" id="refreshBtn">刷新</button>' +
-      '</div>';
-
-      /* 数据来源提示 */
-      if (cloud.loaded && !isReal) {
-        html += '<p class="demo-note" style="margin:0 0 10px">' +
-          (s ? '已连上云端，暂无真实订单，下面显示本机演示单'
-             : '离线演示数据 · 未连上云端（' + ADMIN_API + '）') +
-          '</p>';
-      }
-
-      /* 密码池：可分配 / 设备持有（历史作废只作参考） */
+    /* 概览：密码池卡片 */
+    function poolCardHtml(s) {
       var spare, held, assignedN, voidedN, total, batchN;
 
       if (s) {
@@ -768,17 +763,12 @@
         spare     = Math.max(0, held - assignedN);
         total     = (s.pool && toNum(s.pool.count)) || (toNum(s.available) + held);
       } else {
-        spare     = 100;               /* 离线演示固定 100，不读浏览器里的历史数字 */
-        held      = spare;
-        assignedN = 0;
-        voidedN   = 0;
-        batchN    = 0;
-        total     = spare;
+        spare = 100; held = 100; assignedN = 0; voidedN = 0; batchN = 0; total = 100;
       }
 
       var low = spare < 15;
 
-      html += '<div class="stat">' +
+      return '<div class="stat">' +
         '<div>' +
           '<p class="stat__label">' + (s ? '应急密码池　可分配 / 设备持有' : '演示密码池余量') +
             (s ? '<span class="stat__batch">批次 ' + batchN + '</span>' : '') +
@@ -788,8 +778,8 @@
             '<span style="font-size:13px;color:#8A8A8A;font-weight:400">　共 ' + total + '</span>' +
           '</p>' +
           '<p class="stat__sub">' +
-            (s
-              ? '本批已分配 ' + assignedN + ' · 历史作废 ' + voidedN + '（累计）· 每天 0 点自动整批更换'
+            (s ?
+              '本批已分配 ' + assignedN + ' · 历史作废 ' + voidedN + '（累计）· 每天 0 点自动整批更换'
               : '离线演示数字，不代表真实卡池') +
           '</p>' +
         '</div>' +
@@ -797,21 +787,42 @@
           (s ? '立即补池' : '离线不可用') +
         '</button>' +
       '</div>';
+    }
 
-      /* 手动发码：管理员代为申领，用户打不开门时电话告知 */
-      html += '<div class="stat">' +
+    /* 概览：手动发码卡片 */
+    function manualCardHtml(s) {
+      return '<div class="stat">' +
         '<div style="flex:1;min-width:0;margin-right:12px">' +
           '<p class="stat__label">' + (s ? '手动发码（管理员代发）' : '演示码（仅本机）') + '</p>' +
-          '<input class="manual-input" id="manualOrder" type="text" ' +
-            'placeholder="输入订单号，如 ORD-1764…" value="' + esc(manualState.order) + '">' +
-          '<p class="manual-code" id="manualCode" style="color:' + manualState.color + '">' +
-            esc(manualState.text) +
-          '</p>' +
+          '<input class="manual-input" id="manualOrder" type="text" placeholder="输入订单号，如 ORD-1764…" value="' + esc(manualState.order) + '">' +
+          '<p class="manual-code" id="manualCode" style="color:' + manualState.color + '">' + esc(manualState.text) + '</p>' +
         '</div>' +
         '<button class="stat__action" type="button" id="manualBtn">' + (s ? '发码' : '生成') + '</button>' +
       '</div>';
+    }
 
-      /* 异常告警 + 用户举报 */
+    /* 概览：进入订单页的按钮（带统计） */
+    function ordersEntryHtml(s) {
+      var list  = cloud.orders || [];
+      var total = list.length;
+      var open  = list.filter(function (o) {
+        var killed = isTerminated(o.orderId) || o.endReason === 'terminated';
+        return o.status !== 'closed' && !killed;
+      }).length;
+
+      var txt = '查看全部订单' + (s ? '（' + total + ' 单 · ' + open + ' 单未完成）' : '');
+
+      return '<div class="stat" style="justify-content:center">' +
+        '<button class="stat__action" type="button" id="viewOrdersBtn" ' +
+          'style="width:100%;height:40px;font-size:14px">' + txt + '</button>' +
+      '</div>';
+    }
+
+    /* 告警搬到设备体检页 */
+    function renderAlerts() {
+      var box = document.getElementById('alertBox');
+      if (!box) return;
+
       var alerts = [];
       try { alerts = JSON.parse(localStorage.getItem('sf_alerts') || '[]'); } catch (e) {}
       if (!Array.isArray(alerts)) alerts = [];
@@ -821,107 +832,35 @@
       if (!Array.isArray(reports)) reports = [];
 
       var rows = [];
-
       reports.slice(0, 5).forEach(function (r) {
-        rows.push('用户举报：' + (r.reason || '未说明') +
-                  (r.code ? '（格口 ' + r.code + '）' : ''));
+        rows.push('用户举报：' + (r.reason || '未说明') + (r.code ? '（格口 ' + r.code + '）' : ''));
       });
+      alerts.slice(0, 5).forEach(function (a) { rows.push(a.text || '开锁异常'); });
 
-      alerts.slice(0, 5).forEach(function (a) {
-        rows.push(a.text || '开锁异常');
-      });
+      var html = '<p class="alert__title">异常告警</p>';
+      if (!rows.length) html += '<span>暂无异常记录</span>';
+      else rows.slice(0, 5).forEach(function (t) { html += '<p class="alert__row">' + t + '</p>'; });
 
-      html += '<div class="alert">' +
-        '<p class="alert__title">异常告警</p>';
+      box.innerHTML = html;
+    }
 
-      if (!rows.length) {
-        html += '<span>暂无异常记录</span>';
-      } else {
-        rows.slice(0, 5).forEach(function (t) {
-          html += '<p class="alert__row">' + t + '</p>';
-        });
-      }
+    /* 概览渲染入口 */
+    function renderOrders() {
+      var s = cloud.session;
 
-      html += '</div>';
+      var head = (cloud.loaded && !s)
+        ? '<p class="demo-note" style="margin:0 0 10px">离线演示数据 · 未连上云端（' + ADMIN_API + '）</p>'
+        : '';
 
-      /* 订单 */
-      if (!orders.length) {
-        html += '<p class="empty">暂无订单</p>';
-      } else {
-        orders.forEach(function (o, i) {
-          var killed = (term && term.no && term.no === o.no) || o.state === '已终止';
+      panelOrders.innerHTML = head + poolCardHtml(s) + manualCardHtml(s) + ordersEntryHtml(s);
 
-          var stateText = killed ? '已终止' : (o.state || '已完成');
-          var stateCls  = killed ? 'is-kill'
-                        : o.state === '待支付' ? 'is-kill'
-                        : o.live ? ''
-                        : 'is-off';
+      bindOverview(s);
+      renderAlerts();
+    }
 
-          html += '<article class="order' + (killed ? ' is-terminated' : '') + '">' +
-            '<div class="order__head">' +
-              '<span class="order__no">#' + o.no + '</span>' +
-              '<span class="order__state ' + stateCls + '">' + stateText + '</span>' +
-            '</div>' +
-            '<p class="order__meta">格口 ' + o.code +
-              (o.device ? '　设备 ' + o.device : '') +
-              (o.uid ? '　用户 ' + esc(String(o.uid).slice(-8)) : '') +
-              '<br>下单 ' + (o.start ? hm(o.start) : '—') +
-              (o.opened ? '　最近开锁 ' + hm(o.opened) : '') +
-              (o.live && o.billFrom
-                ? '　<span class="js-dur" data-from="' + o.billFrom + '">时长 ' + dur(o.secs) +
-                  '　费用 ¥ ' + Number(o.fee).toFixed(2) + '</span>'
-                : '　时长 ' + dur(o.secs) +
-                  (o.fee ? '　费用 ¥ ' + Number(o.fee).toFixed(2) : '')) +
-              (o.emgCode
-                ? '<br>应急码 ' + esc(o.emgCode) + (o.emgAt ? '（' + hm(o.emgAt) + ' 申领，当天有效）' : '（当天有效）')
-                : '') +
-            '</p>';
-
-          if (!killed && o.state !== '已完成') {
-            html += '<button class="order__stop" type="button" data-idx="' + i + '">强行终止</button>';
-          }
-
-          html += '</article>';
-        });
-      }
-
-      panelOrders.innerHTML = html;
-
-      /* 筛选 */
-      var filterBtn = document.getElementById('filterBtn');
-      if (filterBtn) {
-        filterBtn.addEventListener('click', function () {
-          var inp = document.getElementById('filterInput');
-          adminFilter = inp ? inp.value : '';
-          renderOrders();
-        });
-      }
-
-      var filterInput = document.getElementById('filterInput');
-      if (filterInput) {
-        filterInput.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') {
-            adminFilter = this.value;
-            renderOrders();
-          }
-        });
-      }
-
-      /* 刷新 */
-      var refreshBtn = document.getElementById('refreshBtn');
-      if (refreshBtn) {
-        refreshBtn.addEventListener('click', function () {
-          var b = this;
-          b.disabled = true;
-          b.textContent = '刷新中...';
-          refreshCloud(function () {
-            b.disabled = false;
-            renderOrders();
-          });
-        });
-      }
-
-      /* 补池：离线时直接说明不可用，不再改假数字 */
+    /* 概览页按钮绑定 */
+    function bindOverview(s) {
+      /* 补池 */
       document.getElementById('refillBtn').addEventListener('click', function () {
         var btn = this;
 
@@ -929,7 +868,6 @@
           alert('离线演示模式，无法操作云端密码池。\n请先确认服务已启动：' + ADMIN_API + '/api/health');
           return;
         }
-
         if (!window.confirm('向门锁下发新一批 100 个 5 位码？\n旧的码会全部作废。')) return;
 
         btn.disabled = true;
@@ -939,19 +877,15 @@
           .then(function (r) {
             var n = toNum(r.count);
             if (n >= 100) {
-              alert('批次 ' + (r.batch || '—') + ' 已生成 ' + n + ' 个新码。\n' +
-                    '设备上线后才会同步生效，之前下发的码全部作废。');
+              alert('批次 ' + (r.batch || '—') + ' 已生成 ' + n + ' 个新码。\n设备上线后才会同步生效，之前下发的码全部作废。');
             } else {
               alert('生成数量异常：只生成了 ' + n + ' 个（应为 100），请让后端检查码池。');
             }
           })
           .catch(function (err) {
             var msg = String((err && err.message) || err);
-            if (/pool_empty|503|已空/.test(msg)) {
-              alert('补池失败：云端可用池已空（503）。\n请让后端确认 seed 是否重新生成新码。');
-            } else {
-              alert('补池失败：' + msg);
-            }
+            if (/pool_empty|503|已空/.test(msg)) alert('补池失败：云端可用池已空（503）。\n请让后端确认 seed 是否重新生成新码。');
+            else alert('补池失败：' + msg);
           })
           .finally(function () {
             btn.disabled = false;
@@ -960,7 +894,7 @@
           });
       });
 
-      /* 手动发码（在线）/ 演示码（离线） */
+      /* 手动发码 */
       var manualBtn = document.getElementById('manualBtn');
       if (manualBtn) {
         manualBtn.addEventListener('click', function () {
@@ -970,12 +904,9 @@
 
           manualState.order = orderId;
 
-          /* 离线：只生成本机演示码，供 unlock 演示流程用 */
           if (!s) {
             var demo = String(Math.floor(10000 + Math.random() * 90000));
-            try {
-              localStorage.setItem('sf_emergency_code', JSON.stringify({ code: demo, at: Date.now() }));
-            } catch (e) {}
+            try { localStorage.setItem('sf_emergency_code', JSON.stringify({ code: demo, at: Date.now() })); } catch (e) {}
             manualState.text  = '演示码 ' + demo + '（仅本机演示用）';
             manualState.color = '#C0392B';
             renderOrders();
@@ -1002,20 +933,13 @@
             })
             .catch(function (err) {
               var msg = String((err && err.message) || err);
-              if (/404|order_not_found|不存在/.test(msg)) {
-                manualState.text = '找不到这个订单号';
-              } else if (/403|order_inactive|不可用/.test(msg)) {
-                manualState.text = '该订单未缴费或已结束，不能发码';
-              } else if (/409|already_requested|申请过/.test(msg)) {
+              if (/404|order_not_found|不存在/.test(msg)) manualState.text = '找不到这个订单号';
+              else if (/403|order_inactive|不可用/.test(msg)) manualState.text = '该订单未缴费或已结束，不能发码';
+              else if (/409|already_requested|申请过/.test(msg)) {
                 var oc = (err && err.data && err.data.code) ? String(err.data.code) : '';
-                manualState.text = oc
-                  ? ('这单之前发过，原码 ' + oc + '（当天有效，可直接念给用户）')
-                  : '该订单已申领过，且接口没带回原码，请联系后端';
-              } else if (/503|device_pool_empty|补池/.test(msg)) {
-                manualState.text = '门锁里没有备用码，需要先补池';
-              } else {
-                manualState.text = '连不上云端：' + msg;
-              }
+                manualState.text = oc ? ('这单之前发过，原码 ' + oc + '（当天有效，可直接念给用户）') : '该订单已申领过，且接口没带回原码，请联系后端';
+              } else if (/503|device_pool_empty|补池/.test(msg)) manualState.text = '门锁里没有备用码，需要先补池';
+              else manualState.text = '连不上云端：' + msg;
               manualState.color = '#C0392B';
             })
             .finally(function () {
@@ -1025,30 +949,13 @@
         });
       }
 
-      /* 终止 */
-      Array.prototype.slice.call(panelOrders.querySelectorAll('.order__stop')).forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var idx = Number(btn.dataset.idx);
-          var o   = orders[idx];
-          if (!o) return;
-
-          if (!window.confirm('确认强行终止订单 #' + o.no + '？终止后用户端将立即失效。')) return;
-
-          try {
-            localStorage.setItem('sf_terminated', JSON.stringify({
-              no: o.no, code: o.code, at: Date.now()
-            }));
-          } catch (e) {}
-
-          /* 真实订单：云端同步结束，设备侧不再允许开门 */
-          if (o.realId) {
-            fetchJson('POST', '/api/order/' + encodeURIComponent(o.realId) + '/end', {})
-              .catch(function () {});
-          }
-
-          renderOrders();
+      /* 进入全部订单页 */
+      var viewBtn = document.getElementById('viewOrdersBtn');
+      if (viewBtn) {
+        viewBtn.addEventListener('click', function () {
+          window.location.href = 'admin-orders.html';
         });
-      });
+      }
     }
 
     /* ================= 数据概览（物品 / 格口 / 响应时间） ================= */
@@ -1108,7 +1015,7 @@
     /* ================= 4. 标签切换 ================= */
     var tabs = Array.prototype.slice.call(document.querySelectorAll('.tabs button'));
     var panels = {
-      orders: document.getElementById('panel-orders'),
+      overview: document.getElementById('panel-overview'),
       device: document.getElementById('panel-device'),
       demand: document.getElementById('panel-demand')
     };

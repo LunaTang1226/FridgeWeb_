@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>全部订单</title>
+<script src="config.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  :root {
+    --bg:     #F2F4F7;
+    --brand:  #205285;
+    --card:   #FFFFFF;
+    --ink:    #030405;
+    --danger: #C0392B;
+  }
+
+  body {
+    min-width: 375px;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 40px 0;
+    background: #C9CDD4;
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
+                 "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .phone {
+    position: relative;
+    width: 375px;
+    height: 826px;
+    background: var(--bg);
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, .10);
+  }
+
+  .back {
+    position: absolute;
+    left: 12px;
+    top: 46px;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #2B2E33;
+    text-decoration: none;
+    z-index: 4;
+  }
+
+  .back svg {
+    width: 18px; height: 18px; display: block;
+    stroke: currentColor; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round; fill: none;
+  }
+
+  .title {
+    position: absolute;
+    top: 54px; left: 0; right: 0;
+    text-align: center;
+    font-size: 20px; font-weight: 700; line-height: 1;
+    color: #000000;
+  }
+
+  .tabs {
+    position: absolute;
+    left: 12px; right: 12px;
+    top: 96px;
+    height: 36px;
+    display: flex;
+    background: #FFFFFF;
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+  }
+
+  .tabs button {
+    flex: 1;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 400;
+    color: #7B8087;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .tabs button.is-active {
+    background: var(--brand);
+    color: #FFFFFF;
+    font-weight: 700;
+  }
+
+  .toolbar {
+    position: absolute;
+    left: 12px; right: 12px;
+    top: 142px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .filter-input {
+    flex: 1; min-width: 0; height: 34px;
+    padding: 0 10px;
+    border: 1px solid #C7CBD2;
+    border-radius: 6px;
+    background: #FFFFFF;
+    font-family: inherit; font-size: 12px; color: #000;
+    outline: none;
+  }
+  .filter-input:focus { border-color: var(--brand); }
+
+  .btn {
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--brand);
+    border-radius: 6px;
+    background: #FFFFFF;
+    color: var(--brand);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn:disabled { opacity: .45; cursor: default; }
+
+  .panel {
+    position: absolute;
+    left: 0; right: 0;
+    top: 188px; bottom: 0;
+    overflow-y: auto;
+    padding: 0 12px 40px;
+    scrollbar-width: none;
+  }
+  .panel::-webkit-scrollbar { display: none; }
+
+  .order {
+    background: var(--card);
+    border-radius: 8px;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+
+  .order.is-terminated { opacity: .55; }
+
+  .order__head {
+    display: flex; align-items: center; justify-content: space-between;
+  }
+
+  .order__no {
+    font-size: 13px; font-weight: 700; line-height: 1;
+    color: #000000; word-break: break-all; padding-right: 8px;
+  }
+
+  .order__state {
+    font-size: 12px; font-weight: 400; line-height: 1;
+    color: var(--brand); flex: none;
+  }
+  .order__state.is-off { color: #A9AEB6; }
+  .order__state.is-kill { color: var(--danger); }
+
+  .order__meta {
+    margin-top: 9px;
+    font-size: 12px; font-weight: 300; line-height: 1.7;
+    color: #7B8087;
+  }
+
+  .order__stop {
+    margin-top: 11px;
+    height: 32px; padding: 0 14px;
+    border: 1px solid var(--danger);
+    border-radius: 6px;
+    background: #FFFFFF;
+    color: var(--danger);
+    font-family: inherit; font-size: 12px; font-weight: 700;
+    cursor: pointer;
+  }
+
+  .empty {
+    padding: 60px 0;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 300;
+    color: #A9AEB6;
+  }
+
+  .note {
+    margin: 0 0 10px;
+    font-size: 11px;
+    font-weight: 300;
+    line-height: 1.5;
+    color: #8A8A8A;
+  }
+/* 预约超时提醒 */
+  .js-age.is-warn {
+    color: #C0392B;
+    font-weight: 700;
+  }
+</style>
+</head>
+<body>
+
+  <main class="phone">
+
+    <a class="back" href="admin.html" aria-label="返回">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" /></svg>
+    </a>
+
+    <h1 class="title">全部订单</h1>
+
+    <div class="tabs" id="tabs">
+      <button type="button" class="is-active" data-filter="all">全部</button>
+      <button type="button" data-filter="todo">待使用</button>
+      <button type="button" data-filter="using">使用中</button>
+      <button type="button" data-filter="pay">待付款</button>
+      <button type="button" data-filter="done">已完成</button>
+      <button type="button" data-filter="killed">已终止</button>
+    </div>
+
+    <div class="toolbar">
+      <input class="filter-input" id="filterInput" type="text" placeholder="订单号 / 用户 / 格口">
+      <button class="btn" type="button" id="filterBtn">筛选</button>
+      <button class="btn" type="button" id="refreshBtn">刷新</button>
+    </div>
+
+    <div class="panel" id="list"></div>
+
+  </main>
+
+<script>
+  (function () {
+
+    var API   = (window.FRIDGE_API && FRIDGE_API.lock) || 'https://lock.fridge-cloud.top';
+    var token = localStorage.getItem('sf_admin_tk') || '';
+
+    var allOrders = [];      /* 云端原始订单 */
+    var filterTab = 'all';
+    var keyword   = '';
+
+    var listEl = document.getElementById('list');
+
+    function pad(n) { return n < 10 ? '0' + n : String(n); }
+    function hm(ts) {
+      var d = new Date(ts);
+      return pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+    function dur(secs) {
+      var s = Math.floor(secs || 0);
+      return pad(Math.floor(s / 3600)) + ':' +
+             pad(Math.floor((s % 3600) / 60)) + ':' + pad(s % 60);
+    }
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function toNum(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+
+    /* ---------------- 终止记录（本地兜底 + 云端原因） ---------------- */
+    function getTerminatedList() {
+      var out = [];
+      try {
+        var one = JSON.parse(localStorage.getItem('sf_terminated') || 'null');
+        if (one && one.no) out.push(one);
+      } catch (e) {}
+      try {
+        var arr = JSON.parse(localStorage.getItem('sf_terminated_list') || '[]');
+        if (Array.isArray(arr)) arr.forEach(function (x) {
+          if (x && x.no && !out.some(function (y) { return y.no === x.no; })) out.push(x);
+        });
+      } catch (e) {}
+      return out;
+    }
+
+    function isTerminated(no) {
+      if (!no) return false;
+      return getTerminatedList().some(function (x) { return x.no === no; });
+    }
+
+    function saveTerminated(o) {
+      try {
+        var list = getTerminatedList();
+        if (!list.some(function (x) { return x.no === o.orderId; })) {
+          list.unshift({ no: o.orderId, code: o.grid || '', at: Date.now() });
+        }
+        localStorage.setItem('sf_terminated_list', JSON.stringify(list.slice(0, 50)));
+        localStorage.setItem('sf_terminated', JSON.stringify({ no: o.orderId, code: o.grid || '', at: Date.now() }));
+      } catch (e) {}
+    }
+
+    /* ---------------- 请求 ---------------- */
+    function fetchJson(method, path, body) {
+      var ctrl  = new AbortController();
+      var timer = setTimeout(function () { ctrl.abort(); }, 6000);
+      var headers = { 'Content-Type': 'application/json' };
+      if (token) headers['X-Admin-Token'] = token;
+
+      return fetch(API + path, {
+        method: method,
+        headers: headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: ctrl.signal
+      })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok) throw new Error((data && data.message) || ('HTTP ' + res.status));
+          return data;
+        });
+      })
+      .finally(function () { clearTimeout(timer); });
+    }
+
+    /* ---------------- 数据转换 ---------------- */
+    function mapOrder(o) {
+      var created  = (o.createdAt || 0) * 1000;
+      var ended    = (o.endedAt || 0) * 1000;
+      var from     = ((o.depositedAt || 0) * 1000) || created;
+      var secs     = (o.openCount > 0 && from)
+                   ? Math.max(0, Math.floor(((ended || Date.now()) - from) / 1000))
+                   : 0;
+
+      var killed   = isTerminated(o.orderId) || o.endReason === 'terminated';
+      var isClosed = o.status === 'closed';
+
+      /* 状态映射：
+         created（未缴押金）→ 待付款
+         已缴押金、没开过门  → 待使用
+         已缴押金、开过门    → 使用中
+         closed              → 已完成（或被终止） */
+      var filter, state;
+      if (killed)                 { filter = 'killed'; state = '已终止'; }
+      else if (isClosed)          { filter = 'done';   state = '已完成'; }
+      else if (o.status === 'created' && !o.depositedAt) { filter = 'pay'; state = '待付款'; }
+      else if (o.openCount > 0)   { filter = 'using';  state = '使用中'; }
+      else                        { filter = 'todo';   state = '待使用'; }
+
+      return {
+        raw:      o,
+        orderId:  o.orderId,
+        code:     o.grid || '—',
+        device:   o.deviceId || '—',
+        uid:      o.uid || '',
+        state:    state,
+        filter:   filter,
+        killed:   killed,
+        live:     !isClosed && !killed,
+        billFrom: (!isClosed && !killed && o.openCount > 0) ? from : 0,
+        reserveFrom: created,
+        start:    created,
+        opened:   (o.lastOpenAt || 0) * 1000,
+        secs:     secs,
+        fee:      Math.round(secs / 3600 * 0.05 * 100) / 100,
+        emgCode:  o.emergencyCode || '',
+        emgAt:    (o.emergencyRequestedAt || 0) * 1000
+      };
+    }
+
+    /* ---------------- 渲染 ---------------- */
+    function filtered() {
+      var kw = keyword.trim().toLowerCase();
+
+      return allOrders.map(mapOrder).filter(function (o) {
+        if (filterTab !== 'all' && o.filter !== filterTab) return false;
+        if (!kw) return true;
+        return (o.orderId || '').toLowerCase().indexOf(kw) >= 0
+            || (o.uid || '').toLowerCase().indexOf(kw) >= 0
+            || (o.code || '').toLowerCase().indexOf(kw) >= 0;
+      });
+    }
+
+    function render() {
+      if (!token) {
+        listEl.innerHTML = '<p class="empty">未登录，请先回管理后台输入令牌</p>';
+        return;
+      }
+
+      var list = filtered();
+
+      if (!list.length) {
+        listEl.innerHTML = '<p class="empty">暂无订单</p>';
+        return;
+      }
+
+      listEl.innerHTML = list.map(function (o, i) {
+        var stateCls = o.killed ? 'is-kill' : o.live ? '' : 'is-off';
+
+        return '<article class="order' + (o.killed ? ' is-terminated' : '') + '" data-idx="' + i + '">' +
+          '<div class="order__head">' +
+            '<span class="order__no">#' + esc(o.orderId) + '</span>' +
+            '<span class="order__state ' + stateCls + '">' + o.state + '</span>' +
+          '</div>' +
+          '<p class="order__meta">格口 ' + esc(o.code) +
+            '　设备 ' + esc(o.device) +
+            (o.uid ? '　用户 ' + esc(String(o.uid).slice(-8)) : '') +
+            '<br>下单 ' + (o.start ? hm(o.start) : '—') +
+            (o.opened ? '　最近开锁 ' + hm(o.opened) : '') +
+            (o.billFrom
+              ? '　<span class="js-dur" data-from="' + o.billFrom + '">时长 ' + dur(o.secs) +
+                '　费用 ¥ ' + o.fee.toFixed(2) + '</span>'
+              : '　时长 ' + dur(o.secs) + (o.fee ? '　费用 ¥ ' + o.fee.toFixed(2) : '')) +
+            (o.emgCode ? '<br>应急码 ' + esc(o.emgCode) + (o.emgAt ? '（' + hm(o.emgAt) + ' 申领，当天有效）' : '（当天有效）') : '') +
+            (((o.filter === 'todo' || o.filter === 'pay') && o.reserveFrom)
+              ? '<br>预约已 <span class="js-age" data-from="' + o.reserveFrom + '"></span>'
+              : '') +
+          '</p>' +
+          (o.live ? '<button class="order__stop" type="button" data-idx="' + i + '">强行终止</button>' : '') +
+        '</article>';
+      }).join('');
+
+      bindStop(list);
+    }
+
+    function bindStop(list) {
+      var btns = listEl.querySelectorAll('.order__stop');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].addEventListener('click', function () {
+          var idx = Number(this.getAttribute('data-idx'));
+          var o   = list[idx];
+          if (!o) return;
+
+          if (!window.confirm('确认强行终止订单 ' + o.orderId + '？终止后用户端将立即失效。')) return;
+
+          saveTerminated(o.raw);
+
+          fetchJson('POST', '/api/order/' + encodeURIComponent(o.orderId) + '/end', { reason: 'terminated' })
+            .catch(function () {})
+            .finally(function () { load(); });
+        });
+      }
+    }
+
+    /* ---------------- 时长每秒刷新 ---------------- */
+    function fmtHour(h) {
+      if (h >= 24) return Math.floor(h / 24) + ' 天 ' + Math.floor(h % 24) + ' 小时';
+      return Math.floor(h) + ' 小时 ' + Math.floor((h % 1) * 60) + ' 分';
+    }
+
+    function tickDurs() {
+      var nodes = listEl.querySelectorAll('.js-dur');
+      for (var i = 0; i < nodes.length; i++) {
+        var from = Number(nodes[i].getAttribute('data-from'));
+        if (!from) continue;
+        var secs = Math.max(0, Math.floor((Date.now() - from) / 1000));
+        nodes[i].textContent = '时长 ' + dur(secs) +
+          '　费用 ¥ ' + (Math.round(secs / 3600 * 0.05 * 100) / 100).toFixed(2);
+      }
+
+      var ages = listEl.querySelectorAll('.js-age');
+      for (var j = 0; j < ages.length; j++) {
+        var f2 = Number(ages[j].getAttribute('data-from'));
+        if (!f2) continue;
+        var h = (Date.now() - f2) / 3600000;
+
+        if (h >= 72) {
+          ages[j].textContent = fmtHour(h) + '，已超 72 小时，押金将被扣除';
+          ages[j].className = 'js-age is-warn';
+        } else if (h >= 48) {
+          ages[j].textContent = fmtHour(h) + '，已超过 48 小时，请尽快取用';
+          ages[j].className = 'js-age is-warn';
+        } else {
+          ages[j].textContent = fmtHour(h) + '，还剩 ' + fmtHour(72 - h);
+          ages[j].className = 'js-age';
+        }
+      }
+    }
+    setInterval(tickDurs, 1000);
+
+    /* ---------------- 加载 ---------------- */
+    function load() {
+      if (!token) { render(); return; }
+
+      fetchJson('GET', '/api/admin/orders')
+        .then(function (d) {
+          allOrders = (d && d.orders) || [];
+        })
+        .catch(function () {
+          allOrders = [];
+          listEl.innerHTML = '<p class="empty">连不上云端，请检查服务器或令牌</p>';
+          return;
+        })
+        .finally(function () { render(); });
+    }
+
+    /* ---------------- 交互 ---------------- */
+    var tabBtns = document.querySelectorAll('#tabs button');
+    for (var t = 0; t < tabBtns.length; t++) {
+      tabBtns[t].addEventListener('click', function () {
+        for (var x = 0; x < tabBtns.length; x++) tabBtns[x].classList.remove('is-active');
+        this.classList.add('is-active');
+        filterTab = this.getAttribute('data-filter');
+        render();
+      });
+    }
+
+    document.getElementById('filterBtn').addEventListener('click', function () {
+      keyword = document.getElementById('filterInput').value;
+      render();
+    });
+
+    document.getElementById('filterInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { keyword = this.value; render(); }
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', function () {
+      var b = this;
+      b.disabled = true;
+      b.textContent = '刷新中';
+      load();
+      setTimeout(function () { b.disabled = false; b.textContent = '刷新'; }, 800);
+    });
+
+    load();
+
+  })();
+</script>
+
+<script src="zoom.js"></script>
+</body>
+</html>

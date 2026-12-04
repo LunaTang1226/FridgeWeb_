@@ -311,6 +311,11 @@
     font-size: 12px;
     cursor: pointer;
   }
+/* 预约超时提醒 */
+  .js-age.is-warn {
+    color: #C0392B;
+    font-weight: 700;
+  }
 </style>
 </head>
 <body>
@@ -466,13 +471,17 @@
           ? '<br>已用时长：<span class="js-dur" data-from="' + o.billFrom + '">--:--:--</span>'
           : '';
 
+        var ageLine = ((o.filter === 'todo' || o.filter === 'pay') && o.reserveFrom)
+          ? '<br>预约已 <span class="js-age" data-from="' + o.reserveFrom + '"></span>'
+          : '';
+
         return '<article class="order">' +
           '<div class="order__head">' +
             '<span class="order__code">格口 ' + o.code + '</span>' +
             '<span class="order__state">' + o.state + '</span>' +
           '</div>' +
           '<p class="order__meta">订单编号：' + o.no + (o.isLocal ? '（本地）' : '') +
-            '<br>开锁时间：' + timeLine + liveDur + '</p>' +
+            '<br>开锁时间：' + timeLine + liveDur + ageLine + '</p>' +
           foot +
         '</article>';
       }).join('');
@@ -485,18 +494,24 @@
       var start   = ((o.depositedAt || 0) * 1000) || created;
 
       var isClosed = o.status === 'closed';
-      var isActive = o.status === 'active';
+
+      var filter, state;
+      if (isClosed) { filter = 'done'; state = '已完成'; }
+      else if (o.status === 'created' && !o.depositedAt) { filter = 'pay'; state = '待付款'; }
+      else if (o.openCount > 0) { filter = 'using'; state = '使用中'; }
+      else { filter = 'todo'; state = '待使用'; }
 
       return {
         code:     o.grid || '—',
-        state:    isClosed ? '已完成' : (isActive ? '使用中' : '待使用'),
-        filter:   isClosed ? 'done' : (isActive ? 'using' : 'todo'),
+        state:    state,
+        filter:   filter,
         no:       o.orderId || '—',
         isLocal:  false,
         billFrom: (!isClosed && o.openCount > 0) ? start : 0,
+        reserveFrom: created,
         time:     created ? hm(created) : '—',
         endTime:  ended ? hm(ended) : '',
-        href:     isClosed ? '' : (isActive ? 'using.html' : 'unlock.html')
+        href:     filter === 'done' ? '' : (filter === 'using' ? 'using.html' : 'unlock.html')
       };
     }
 
@@ -636,6 +651,11 @@
     /* 使用中订单的时长每秒刷新（只改数字，不重绘列表） */
     function pad2(n) { return n < 10 ? '0' + n : String(n); }
 
+    function fmtHour(h) {
+      if (h >= 24) return Math.floor(h / 24) + ' 天 ' + Math.floor(h % 24) + ' 小时';
+      return Math.floor(h) + ' 小时 ' + Math.floor((h % 1) * 60) + ' 分';
+    }
+
     function tickDur() {
       var nodes = document.querySelectorAll('.js-dur');
       for (var i = 0; i < nodes.length; i++) {
@@ -647,6 +667,26 @@
           pad2(Math.floor(total / 3600)) + ':' +
           pad2(Math.floor((total % 3600) / 60)) + ':' +
           pad2(total % 60);
+      }
+
+      /* 未取用的单：预约时长 + 超时提醒 */
+      var ages = document.querySelectorAll('.js-age');
+      for (var j = 0; j < ages.length; j++) {
+        var from2 = Number(ages[j].getAttribute('data-from'));
+        if (!from2) continue;
+
+        var h = (Date.now() - from2) / 3600000;
+
+        if (h >= 72) {
+          ages[j].textContent = fmtHour(h) + '，已超 72 小时，押金将被扣除';
+          ages[j].className = 'js-age is-warn';
+        } else if (h >= 48) {
+          ages[j].textContent = fmtHour(h) + '，已超过 48 小时，请尽快取用';
+          ages[j].className = 'js-age is-warn';
+        } else {
+          ages[j].textContent = fmtHour(h) + '，还剩 ' + fmtHour(72 - h);
+          ages[j].className = 'js-age';
+        }
       }
     }
 

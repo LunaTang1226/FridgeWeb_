@@ -111,6 +111,22 @@
     color: #A9AEB6;
   }
 
+  /* 72 小时上限提醒 */
+  .limit-tip {
+    margin-top: 12px;
+    padding: 0 12px;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.45;
+    text-align: center;
+    color: #8A8A8A;
+  }
+
+  .limit-tip.is-warn {
+    color: #C0392B;
+    font-weight: 700;
+  }
+
   /* ============ 提示文字 ============ */
   .tip {
     position: absolute;
@@ -270,6 +286,7 @@
       <p class="panel__time-label">已使用时长</p>
       <p class="panel__fee" id="fee">¥ 0.00</p>
       <p class="panel__fee-note">按 0.05 元/小时计费</p>
+      <p class="limit-tip" id="limitTip"></p>
     </section>
 
     <p class="tip" id="tip">存放物品后请关闭柜门</p>
@@ -328,16 +345,63 @@
       feeEl.textContent = '¥ ' + ((ms / 3600000) * 0.05).toFixed(2);
     }
 
+    /* ---------------- 72 小时上限提醒 ---------------- */
+    var limitTip = document.getElementById('limitTip');
+
+    var LIMIT_H = 72;      /* 超过即扣押金 */
+    var WARN_H  = 48;      /* 提前提醒线 */
+
+    function fmtSpan(ms) {
+      var h = ms / 3600000;
+      if (h >= 24) {
+        return Math.floor(h / 24) + ' 天 ' + Math.floor(h % 24) + ' 小时';
+      }
+      return Math.floor(h) + ' 小时 ' + Math.floor((h % 1) * 60) + ' 分';
+    }
+
+    function renderLimit() {
+      if (!limitTip) return;
+
+      var used = Date.now() - start;
+      if (used < 0) used = 0;
+
+      if (used >= LIMIT_H * 3600000) {
+        limitTip.textContent = '已超过 72 小时，押金将被扣除';
+        limitTip.className = 'limit-tip is-warn';
+      } else if (used >= WARN_H * 3600000) {
+        limitTip.textContent = '已使用 ' + fmtSpan(used) + '，超过 48 小时，请尽快结束';
+        limitTip.className = 'limit-tip is-warn';
+      } else {
+        limitTip.textContent = '距 72 小时上限还剩 ' + fmtSpan(LIMIT_H * 3600000 - used);
+        limitTip.className = 'limit-tip';
+      }
+    }
+
+    renderLimit();
+    setInterval(renderLimit, 1000);
+
     /* ---------------- 管理员强行终止：停表 → 归档 → 返回首页 ---------------- */
-    var terminated = null;
-    try { terminated = JSON.parse(localStorage.getItem('sf_terminated') || 'null'); } catch (e) {}
+    var termList = [];
+    try {
+      var one = JSON.parse(localStorage.getItem('sf_terminated') || 'null');
+      if (one && one.no) termList.push(one);
+    } catch (e) {}
+    try {
+      var tarr = JSON.parse(localStorage.getItem('sf_terminated_list') || '[]');
+      if (Array.isArray(tarr)) termList = termList.concat(tarr);
+    } catch (e) {}
 
     var myOrderNo = localStorage.getItem('sf_order_no');
+    var myRealId  = '';
+    try { myRealId = localStorage.getItem('sf_real_order') || ''; } catch (e) {}
 
-    var killed = !!(terminated && (
-      (myOrderNo && terminated.no === myOrderNo) ||
-      (!myOrderNo && terminated.code === gridNo)
-    ));
+    /* 终止记录里可能是云端 ORD- 号，也可能是本地号，两种都认 */
+    var killed = termList.some(function (t) {
+      if (!t) return false;
+      if (t.no && (t.no === myRealId || t.no === myOrderNo)) return true;
+      if (t.code && t.code === gridNo && !myRealId && !myOrderNo) return true;
+      return false;
+    });
 
     if (killed) {
       var now = Date.now();
