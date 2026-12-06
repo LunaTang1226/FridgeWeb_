@@ -147,6 +147,7 @@
 
   .mark--ok { width: 46px; height: 45px; }
   .mark--no { width: 50px; height: 50px; }
+  .mark--warn { width: 50px; height: 50px; }
 
   /* 底部按钮：与 upload.html「上传照片」完全一致 */
   .action {
@@ -223,16 +224,37 @@
       <a class="action" href="upload.html">重新上传</a>
     </section>
 
+    <!-- ============ 状态四：照片看不清，需要重拍（默认隐藏） ============ -->
+    <section class="state" id="stateRetake" hidden>
+      <p class="verdict">照片看不清，请重拍一张</p>
+
+      <div class="shot">
+        <img id="imgRetake" alt="上传的物品照片">
+        <svg class="mark mark--warn" viewBox="0 0 50 50" aria-label="请重新拍摄">
+          <circle cx="25" cy="25" r="22.5"
+                  fill="none" stroke="#E8A33D" stroke-width="2.8" />
+          <path d="M25 12.5v16"
+                fill="none" stroke="#E8A33D" stroke-width="3.6"
+                stroke-linecap="round" />
+          <circle cx="25" cy="35.2" r="2.5" fill="#E8A33D" />
+        </svg>
+      </div>
+
+      <a class="action" href="upload.html">重新拍摄</a>
+    </section>
+
   </main>
 
 <script>
   (function () {
 
-    var loadingEl = document.getElementById('stateLoading');
-    var passEl    = document.getElementById('statePass');
-    var failEl    = document.getElementById('stateFail');
-    var passText  = document.querySelector('#statePass .verdict');
-    var failText  = document.querySelector('#stateFail .verdict');
+    var loadingEl  = document.getElementById('stateLoading');
+    var passEl     = document.getElementById('statePass');
+    var failEl     = document.getElementById('stateFail');
+    var retakeEl   = document.getElementById('stateRetake');
+    var passText   = document.querySelector('#statePass .verdict');
+    var failText   = document.querySelector('#stateFail .verdict');
+    var retakeText = document.querySelector('#stateRetake .verdict');
 
     /* 如果上一页把照片存进了 sessionStorage，这里自动显示；
        没存就保持灰色占位块。 */
@@ -240,6 +262,7 @@
     if (photo) {
       document.getElementById('imgPass').src = photo;
       document.getElementById('imgFail').src = photo;
+      document.getElementById('imgRetake').src = photo;
     }
 
     /* ---------------------------------------------------------------
@@ -257,10 +280,31 @@
       if (state === 'pass') {
         passText.textContent = text || '识别成功，已通过审核';
         passEl.hidden = false;
+      } else if (state === 'retake') {
+        retakeText.textContent = text || '照片看不清，请重拍一张';
+        retakeEl.hidden = false;
       } else {
         failText.textContent = text || '未通过审核';
         failEl.hidden = false;
       }
+    }
+
+    /* 判断 AI 返回的是不是“照片看不清、请重拍”。
+       各服务字段写法不统一，这里把常见写法都认一遍：
+       以后后端换字段名，前端不用跟着改。 */
+    function isRetake(d) {
+      if (!d || typeof d !== 'object') return false;
+
+      if (d.retake === true || d.need_retake === true || d.needRetake === true) return true;
+
+      var flag = String(d.status || d.state || d.code || '').toLowerCase();
+      if (flag === 'retake' || flag === 'need_retake' || flag === 'unclear' || flag === 'blur') return true;
+
+      var reason = String(d.reason || d.reject_reason || '').toLowerCase();
+      if (reason.indexOf('retake') > -1 || reason.indexOf('unclear') > -1 || reason.indexOf('blur') > -1) return true;
+
+      var msg = String((d.result || '') + ' ' + (d.message || '') + ' ' + (d.detail || ''));
+      return /重新拍摄|重新拍照|重新上传|重拍|看不清|模糊|无法识别|识别失败/.test(msg);
     }
 
     function backToUpload(msg) {
@@ -296,7 +340,10 @@
         if (!res.ok) return null;
 
         var d = await res.json();
-        if (typeof d.passed !== 'boolean') return null;
+
+        /* 接口通了、也返回了东西，但不是个对象：当成“格式不认识”，
+           交给上层按“请重拍”处理，绝不默认通过 */
+        if (!d || typeof d !== 'object') return { __invalid: true };
 
         return d;
       } catch (e) {
@@ -321,7 +368,7 @@
         var real = await requestReal(realBase64);
         var cost = Date.now() - t0;
 
-        if (real) {
+        if (real && !real.__invalid) {
           data = real;
 
           /* 记录本次识别耗时（毫秒），保留最近 10 次 */
@@ -331,6 +378,10 @@
             lat.unshift(cost);
             localStorage.setItem('sf_latency', JSON.stringify(lat.slice(0, 10)));
           } catch (e) {}
+        } else if (real && real.__invalid) {
+          /* 接口通了，但返回的字段不是我们认识的格式：
+             不放行，按“拍得不清楚”处理，让用户重拍 */
+          data = { passed: false, retake: true, result: '照片识别失败，请重拍一张' };
         } else {
           /* 隧道断了 / 超时 / 5xx / 跨域 / 字段异常：自动降级，流程继续 */
           console.log('[review] AI 接口不可用，已降级为本地模拟结果');
@@ -346,22 +397,34 @@
         data = MOCK_RESULT;
       }
 
-      /* 把 AI 推荐格口与品类传给 book.html 做联动高亮 */
+      var retake = isRetake(data) || (data.passed !== true && data.passed !== false);
+      var keepRec = !retake && data.passed === true;
+
+      /* 把 AI 推荐格口与品类传给 book.html 做联动高亮。
+         只有真正通过时才写入；重拍、拒绝、格式异常都清掉旧值，
+         免得下一次选格口还高亮着上一次的推荐。 */
       try {
-        if (data.recommended_grid) {
-          localStorage.setItem('sf_recommended_grid', data.recommended_grid);
-        }
-        if (data.category_name) {
-          localStorage.setItem('sf_category', data.category_name);
+        if (keepRec) {
+          if (data.recommended_grid) {
+            localStorage.setItem('sf_recommended_grid', data.recommended_grid);
+          }
+          if (data.category_name) {
+            localStorage.setItem('sf_category', data.category_name);
+          }
+        } else {
+          localStorage.removeItem('sf_recommended_grid');
+          localStorage.removeItem('sf_category');
         }
       } catch (e) {}
 
-      if (data.passed === true) {
+      if (retake) {
+        showResult('retake', data.result || data.message);
+      } else if (data.passed === true) {
         showResult('pass', data.result);
       } else if (data.passed === false) {
-        showResult('fail', data.result);
+        showResult('fail', data.result || data.message);
       } else {
-        backToUpload('接口返回格式异常');
+        showResult('retake', '照片识别失败，请重拍一张');
       }
     }
 
