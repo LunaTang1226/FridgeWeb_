@@ -456,6 +456,52 @@
       .finally(function () { clearTimeout(timer); });
     }
 
+    /* ---------------- 每 10 秒向云端确认一次订单状态 ----------------
+       管理员在后台强行终止后，云端这单会变成 closed。
+       手机端不看云端的话，会一直显示“使用中”，两边就打架。
+       这里定时问一次，被结束时立刻停表并转结算。 */
+    var pollId = null;
+
+    function stopByCloud(text) {
+      var alertEl = document.getElementById('killedAlert');
+      if (alertEl) {
+        alertEl.hidden = false;
+        alertEl.textContent = text;
+      }
+      clockEl.textContent = '--:--:--';
+      feeEl.textContent = '¥ 0.00';
+      try { localStorage.setItem('sf_end_time', Date.now()); } catch (e) {}
+
+      var endBtn = document.querySelector('.main-btn');
+      if (endBtn) {
+        endBtn.style.pointerEvents = 'none';
+        endBtn.style.opacity = '.5';
+      }
+      var reopenBtn = document.getElementById('reopenLink');
+      if (reopenBtn) reopenBtn.style.pointerEvents = 'none';
+
+      if (pollId) { clearInterval(pollId); pollId = null; }
+      setTimeout(function () { window.location.href = 'settle.html'; }, 2000);
+    }
+
+    function checkCloudStatus() {
+      if (!myRealId) return;
+      api('GET', '/api/order/' + encodeURIComponent(myRealId))
+        .then(function (o) {
+          if (o && o.status === 'closed') {
+            stopByCloud(o.endReason === 'terminated'
+              ? '该订单已被管理员终止，2 秒后进入结算'
+              : '该订单已在云端结束，2 秒后进入结算');
+          }
+        })
+        .catch(function () { /* 网络没通就等下一次，不弹错 */ });
+    }
+
+    if (myRealId && !killed) {
+      checkCloudStatus();
+      pollId = setInterval(checkCloudStatus, 10000);
+    }
+
     function sleep(ms) {
       return new Promise(function (resolve) { setTimeout(resolve, ms); });
     }

@@ -513,9 +513,20 @@
       var ok = await realOpen();
 
       if (!ok) {
-        /* 降级：至少让「正在开锁」显示 1.2 秒 */
-        console.log('[unlock] 真实开锁不可用，已降级为模拟');
-        await sleep(1200);
+        /* 真实开锁失败，不能假装成功。
+           一旦假装成功：云端不会记 openCount，后台永远显示“待使用”、
+           计时不启动，手机端却已经开始计费，两边数据全部对不上。
+           演示时如果网络不通，请走下方应急密码。 */
+        spinner.hidden = true;
+        toast.hidden = false;
+        toastText.textContent = '开锁没有成功，请重试；没网可用应急密码';
+
+        var retryBtn = document.getElementById('bleBtn');
+        if (retryBtn) {
+          retryBtn.disabled = false;
+          retryBtn.textContent = '重试开锁';
+        }
+        return;
       }
 
       toastText.textContent = '开锁成功';
