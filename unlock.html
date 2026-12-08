@@ -195,6 +195,24 @@
   .main-btn:hover  { background: #A6C9E4; }
   .main-btn:active { background: #9BC0DE; }
 
+  /* ============ 失败提示条（顶部，不遮挡密码区） ============ */
+  .fail-bar {
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    top: 8px;
+    z-index: 12;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #FDECEA;
+    border: 1px solid #F3C9C3;
+    color: #8A2A1E;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.5;
+    text-align: center;
+  }
+
   /* ============ 开锁弹窗 ============ */
   .toast {
     position: absolute;
@@ -291,6 +309,9 @@
       </div>
     </div>
 
+    <!-- 失败提示：顶部一条，6 秒自动消失，不挡密码 -->
+    <div class="fail-bar" id="failBar" hidden></div>
+
   </main>
 
 <script>
@@ -347,6 +368,18 @@
     var toast        = document.getElementById('toast');
     var toastText    = document.getElementById('toastText');
     var spinner      = document.getElementById('toastSpinner');
+    var failBar      = document.getElementById('failBar');
+    var failTimer    = null;
+
+    /* 失败提示用顶部条，6 秒自动消失。
+       原来的失败文案是塞在居中弹窗里的，会一直挡着下方密码。 */
+    function showFail(text) {
+      if (!failBar) return;
+      failBar.textContent = text;
+      failBar.hidden = false;
+      if (failTimer) clearTimeout(failTimer);
+      failTimer = setTimeout(function () { failBar.hidden = true; }, 6000);
+    }
 
     /* ---------------- 一次性密码：向云端申领 ---------------- */
     var cloudCode  = '';            /* 云端下发的 5 位码 */
@@ -484,11 +517,14 @@
       return new Promise(function (resolve) { setTimeout(resolve, ms); });
     }
 
-    /* 真实开门：成功返回 true，任何失败返回 false */
+    /* 真实开门。
+       注意：前端并不能知道柜门到底开没开，它只能知道
+       云端有没有在 6 秒内回一个“OK”。
+       所以这里要返回具体原因，不能把“没收到回执”说成“没开锁”。 */
     async function realOpen() {
       var orderId = '';
       try { orderId = localStorage.getItem('sf_real_order') || ''; } catch (e) {}
-      if (!orderId) return false;
+      if (!orderId) return { ok: false, why: 'no_order' };
 
       try {
         var op = await api('POST', '/api/open', { orderId: orderId });
@@ -496,12 +532,21 @@
         for (var i = 0; i < 15; i++) {
           await sleep(400);
           var t = await api('GET', '/api/task/' + op.taskId);
-          if (t.status === 'done')   return t.result === 'OK';
-          if (t.status === 'failed') return false;
+          if (t.status === 'done') {
+            return { ok: t.result === 'OK', why: t.result === 'OK' ? 'ok' : 'device_reject' };
+          }
+          if (t.status === 'failed') {
+            return { ok: false, why: 'device_fail', msg: t.result || '' };
+          }
         }
-        return false;
+        return { ok: false, why: 'timeout' };
       } catch (e) {
-        return false;
+        return {
+          ok: false,
+          why: 'api_error',
+          status: e && e.status,
+          msg: (e && e.message) || ''
+        };
       }
     }
 
@@ -510,22 +555,39 @@
       toastText.textContent = '正在开锁...';
       spinner.hidden = false;
 
-      var ok = await realOpen();
+      var res = await realOpen();
 
-      if (!ok) {
-        /* 真实开锁失败，不能假装成功。
-           一旦假装成功：云端不会记 openCount，后台永远显示“待使用”、
-           计时不启动，手机端却已经开始计费，两边数据全部对不上。
-           演示时如果网络不通，请走下方应急密码。 */
+      if (!res.ok) {
+        /* 真实开锁失败，不能假装成功。 */
         spinner.hidden = true;
-        toast.hidden = false;
-        toastText.textContent = '开锁没有成功，请重试；没网可用应急密码';
+        toast.hidden = true;        /* 居中弹窗会挡住下方密码，失败时必须收起 */
+
+        var text = '开锁没有成功';
+        if (res.why === 'no_order') {
+          text = '还没有建单，请返回重新下单';
+        } else if (res.why === 'timeout') {
+          text = '门锁 6 秒内没有回执，可能没连上网关';
+        } else if (res.why === 'device_fail') {
+          text = '门锁执行失败' + (res.msg ? '：' + res.msg : '');
+        } else if (res.why === 'device_reject') {
+          text = '门锁拒绝了这次开锁';
+        } else if (res.why === 'api_error') {
+          if (res.status === 503)      text = '门锁通道离线，云端没连上柜子';
+          else if (res.status === 403) text = '订单状态不对，请重新下单';
+          else if (res.status === 404) text = '云端找不到这个订单';
+          else                         text = '连不上服务器' + (res.msg ? '：' + res.msg : '');
+        }
+
+        showFail(text + '；可用下方一次性密码');
 
         var retryBtn = document.getElementById('bleBtn');
         if (retryBtn) {
           retryBtn.disabled = false;
           retryBtn.textContent = '重试开锁';
         }
+
+        /* 失败后直接把密码区展开，用户不用再找入口 */
+        if (pwdGroup.hidden && pwdLink) pwdLink.click();
         return;
       }
 
