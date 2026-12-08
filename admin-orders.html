@@ -85,7 +85,7 @@
     border-radius: 6px;
     background: transparent;
     font-family: inherit;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 400;
     color: #7B8087;
     cursor: pointer;
@@ -113,7 +113,7 @@
     border: 1px solid #C7CBD2;
     border-radius: 6px;
     background: #FFFFFF;
-    font-family: inherit; font-size: 12px; color: #000;
+    font-family: inherit; font-size: 13px; color: #000;
     outline: none;
   }
   .filter-input:focus { border-color: var(--brand); }
@@ -126,7 +126,7 @@
     background: #FFFFFF;
     color: var(--brand);
     font-family: inherit;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
     cursor: pointer;
   }
@@ -156,20 +156,29 @@
   }
 
   .order__no {
-    font-size: 13px; font-weight: 700; line-height: 1;
+    font-size: 17px; font-weight: 700; line-height: 1.1;
     color: #000000; word-break: break-all; padding-right: 8px;
   }
 
   .order__state {
-    font-size: 12px; font-weight: 400; line-height: 1;
+    font-size: 13px; font-weight: 500; line-height: 1;
     color: var(--brand); flex: none;
   }
   .order__state.is-off { color: #A9AEB6; }
   .order__state.is-kill { color: var(--danger); }
 
+  /* 第二层：格口 / 设备 / 用户
+     比订单号小一号、颜色偏灰，但明显比下面的时间行大 */
+  .order__grid {
+    margin-top: 11px;
+    font-size: 15px; font-weight: 500; line-height: 1.5;
+    color: #4A4F57;
+  }
+
+  /* 第三层：时间 / 时长 / 费用（灰度保持，字号放大） */
   .order__meta {
-    margin-top: 9px;
-    font-size: 12px; font-weight: 300; line-height: 1.7;
+    margin-top: 7px;
+    font-size: 13.5px; font-weight: 400; line-height: 1.7;
     color: #7B8087;
   }
 
@@ -180,21 +189,21 @@
     border-radius: 6px;
     background: #FFFFFF;
     color: var(--danger);
-    font-family: inherit; font-size: 12px; font-weight: 700;
+    font-family: inherit; font-size: 13px; font-weight: 700;
     cursor: pointer;
   }
 
   .empty {
     padding: 60px 0;
     text-align: center;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 300;
     color: #A9AEB6;
   }
 
   .note {
     margin: 0 0 10px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 300;
     line-height: 1.5;
     color: #8A8A8A;
@@ -400,10 +409,11 @@
             '<span class="order__no">#' + esc(o.orderId) + '</span>' +
             '<span class="order__state ' + stateCls + '">' + o.state + '</span>' +
           '</div>' +
-          '<p class="order__meta">格口 ' + esc(o.code) +
+          '<p class="order__grid">格口 ' + esc(o.code) +
             '　设备 ' + esc(o.device) +
             (o.uid ? '　用户 ' + esc(String(o.uid).slice(-8)) : '') +
-            '<br>下单 ' + (o.start ? hm(o.start) : '—') +
+          '</p>' +
+          '<p class="order__meta">下单 ' + (o.start ? hm(o.start) : '—') +
             (o.opened ? '　最近开锁 ' + hm(o.opened) : '') +
             (o.billFrom
               ? '　<span class="js-dur" data-from="' + o.billFrom + '">时长 ' + dur(o.secs) +
