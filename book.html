@@ -47,11 +47,11 @@
     box-shadow: 0 8px 32px rgba(0, 0, 0, .10);
   }
 
-  /* 撑出滚动范围：内容底 708 + 悬浮按钮占位 120 */
+  /* 撑出滚动范围：让最后一个格口能滚到按钮/图例上方，并留一点余量 */
   .phone::after {
     content: "";
     display: block;
-    height: 828px;
+    height: 150px;
   }
 
   .phone::-webkit-scrollbar { display: none; }
@@ -188,6 +188,27 @@
                 0 0 0 2px var(--rec);
   }
 
+  /* 云端状态：已预约（黄）/ 使用中（蓝），均不可点击 */
+  .cell.is-reserved {
+    background: #D1CF50;
+    color: #4A4400;
+    cursor: not-allowed;
+    box-shadow: 0 4px 4px 0 rgba(0, 0, 0, .12);
+  }
+
+  .cell.is-used {
+    background: #539CD8;
+    color: #FFFFFF;
+    cursor: not-allowed;
+    box-shadow: 0 4px 4px 0 rgba(0, 0, 0, .12);
+  }
+
+  .cell.is-used:disabled,
+  .cell.is-reserved:disabled {
+    opacity: 1;                        /* 不让浏览器把禁用态洗灰，保留状态色 */
+    -webkit-text-fill-color: currentColor;
+  }
+
   /* 区块标题旁的推荐标签 */
   .rec-tag {
     display: none;
@@ -206,12 +227,16 @@
 
   /* ============ 状态图例 ============ */
   .legend {
-    position: absolute;
+    /* 钉在画布底部、按钮上方：fixed 相对缩放后的画布定位，不随内容滚动 */
+    position: fixed;
     left: 27px;
-    top: 695px;
+    right: 27px;
+    bottom: 118px;
+    z-index: 6;
     display: flex;
     align-items: center;
-    gap: 14px;
+    flex-wrap: wrap;
+    gap: 10px 14px;
     list-style: none;
     font-size: 11px;
     font-weight: 300;
@@ -233,8 +258,9 @@
 
   /* ============ 底部按钮 ============ */
   .pay-btn {
-    position: absolute;                 /* 位置由脚本按滚动偏移补偿，视觉上始终悬浮底部 */
-    z-index: 5;
+    /* 钉死在画布底部：fixed 相对缩放后的画布定位，页面滚动时不动 */
+    position: fixed;
+    z-index: 7;
     left: 55px;
     bottom: 60px;
     width: 265px;
@@ -381,6 +407,60 @@
 
     var allCells = Array.prototype.slice.call(document.querySelectorAll('.cell'));
 
+/* ---------------- 1.5 拉云端格口状态 ----------------
+       后端接口：GET /api/grids  →  { "grids": { "C01": "using", "D03": "reserved" } }
+       只返回被占用的格口；拉不到就当作全部空闲，不影响选格口。 */
+    var GRID_API = (window.FRIDGE_API && FRIDGE_API.lock) || '';
+
+    function applyGridStatus(map) {
+      map = map || {};
+
+      allCells.forEach(function (cell) {
+        var st = map[cell.dataset.code];
+
+        cell.classList.remove('is-used', 'is-reserved', 'is-selected');
+        cell.disabled = false;
+        cell.removeAttribute('title');
+
+        if (st === 'using') {
+          cell.classList.add('is-used');
+          cell.disabled = true;
+          cell.title = '这个格口正在使用';
+        } else if (st === 'reserved') {
+          cell.classList.add('is-reserved');
+          cell.disabled = true;
+          cell.title = '这个格口已被预约';
+        }
+      });
+
+      /* 原本选中的格口如果被占用了，清掉选择，避免提交一个不可用的口 */
+      try {
+        var sel = localStorage.getItem('selectedGrid');
+        if (sel && map[sel]) localStorage.removeItem('selectedGrid');
+      } catch (e) {}
+    }
+
+    function loadGridStatus() {
+      /* 本地自测：地址加 ?mockGrids=1 时用假数据，先看颜色对不对，不用等后端 */
+      if (/mockGrids=1/.test(location.search)) {
+        applyGridStatus({ C02: 'using', D04: 'reserved', E01: 'using' });
+        return;
+      }
+
+      if (!GRID_API) return;
+
+      var ctrl = new AbortController();
+      var timer = setTimeout(function () { ctrl.abort(); }, 5000);
+
+      fetch(GRID_API + '/api/grids', { signal: ctrl.signal })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d) applyGridStatus(d.grids); })
+        .catch(function () { /* 离线或接口还没上线：保持全部空闲 */ })
+        .finally(function () { clearTimeout(timer); });
+    }
+
+    loadGridStatus();
+
     /* ---------------- 2. 单选逻辑 ---------------- */
     allCells.forEach(function (cell) {
       cell.addEventListener('click', function () {
@@ -434,6 +514,11 @@
         return;
       }
 
+      if (selected.disabled) {
+        alert('这个格口已被占用，请换一个');
+        return;
+      }
+
       loading.hidden = false;
 
       /* 模拟订单创建耗时，1 秒后进入结算页 */
@@ -446,32 +531,6 @@
 </script>
 
 <script src="zoom.js"></script>
-
-<script>
-  /* 悬浮按钮：内容上下滚动时，始终贴在画布可视区底部 */
-  (function () {
-    var phone = document.querySelector('.phone');
-    var btn = document.getElementById('payBtn');
-    if (!phone || !btn) return;
-
-    var gap = parseFloat(getComputedStyle(btn).bottom) || 60;
-    var bh = btn.offsetHeight || 48;
-
-    function place() {
-      var h = phone.clientHeight;
-      btn.style.bottom = 'auto';
-      btn.style.top = (phone.scrollTop + h - gap - bh) + 'px';
-    }
-
-    function onScroll() { place(); }
-
-    phone.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', place);
-    window.addEventListener('orientationchange', place);
-
-    place();
-  })();
-</script>
 
 </body>
 </html>
