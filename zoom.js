@@ -124,7 +124,7 @@
           phone.style.height = cand + 'px';
           var need = contentBottom() + tabbarHeight() + 4;
           /* 页面自己带滚动（overflow-y:auto/scroll，如选择格口页）时不用退回，压缩即可 */
-          var selfScroll = /auto|scroll/.test(getComputedStyle(phone).overflowY);
+          var selfScroll = /auto|scroll/.test(getComputedStyle(phone).overflowY) || !!phone.querySelector('.scroll');
           if (need > cand && !selfScroll) cand = BASE_H;
         }
         h = cand;

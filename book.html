@@ -41,20 +41,23 @@
     width: 375px;
     height: 826px;
     background: var(--bg);
-    overflow-x: hidden;
-    overflow-y: auto;                  /* 这一页内容比一屏高：自己可上下滑动 */
-    scrollbar-width: none;
+    overflow: hidden;                  /* 画布本身不滚，交给内层 .scroll */
     box-shadow: 0 8px 32px rgba(0, 0, 0, .10);
   }
 
-  /* 撑出滚动范围：让最后一个格口能滚到按钮/图例上方，并留一点余量 */
-  .phone::after {
-    content: "";
-    display: block;
-    height: 150px;
+  /* 内层滚动区：铺满画布，底部留出按钮+图例的高度。
+     滚到底时最后一行图例正好停在按钮上方，不会被盖住。 */
+  .scroll {
+    position: absolute;
+    left: 0; right: 0; top: 0;
+    bottom: 150px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
   }
-
-  .phone::-webkit-scrollbar { display: none; }
+  .scroll::-webkit-scrollbar { display: none; }
+  .scroll::after { content: ""; display: block; height: 24px; }
 
   /* ============ 页面标题 ============ */
   .title {
@@ -257,8 +260,8 @@
 
   /* ============ 底部按钮 ============ */
   .pay-btn {
-    /* 钉死在画布底部：fixed 相对缩放后的画布定位，页面滚动时不动 */
-    position: fixed;
+    /* 固定在画布底部（绝对定位相对画布，不参与内部滚动） */
+    position: absolute;
     z-index: 7;
     left: 55px;
     bottom: 60px;
@@ -343,6 +346,8 @@
 
   <main class="phone">
 
+    <div class="scroll">
+
     <h1 class="title">点击选择格口</h1>
 
     <p class="seal-tip">放入前请确保密闭，未密封汤水、生鲜勿放</p>
@@ -368,6 +373,7 @@
       <li><i style="background:#539CD8"></i>使用中</li>
       <li><i style="background:#B1BBC4"></i>故障</li>
     </ul>
+    </div>
 
     <button class="pay-btn" type="button" id="payBtn">支付押金并预约</button>
 

@@ -348,10 +348,10 @@
       if (killed)                 { filter = 'killed'; state = '已终止'; }
       else if (isClosed)          { filter = 'done';   state = '已完成'; }
       else if (o.status === 'created' && !o.depositedAt) { filter = 'pay'; state = '待付款'; }
-      /* 用订单状态判断，而不是“开过门没有”：
-         用户端付完押金就已经进入使用中，后台必须看到同一个状态。
-         openCount 只用来判断“是否已经开过门、开始计费”。 */
-      else if (o.status === 'active') { filter = 'using'; state = '使用中'; }
+      /* 付了押金不等于“使用中”：
+         只有真正开过一次锁（openCount > 0）才算使用中；
+         已付押金但还没开门的，一律算待使用。 */
+      else if (o.status === 'active' && o.openCount > 0) { filter = 'using'; state = '使用中'; }
       else                        { filter = 'todo';   state = '待使用'; }
 
       return {
