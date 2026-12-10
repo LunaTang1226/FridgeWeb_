@@ -229,7 +229,6 @@
       <button type="button" class="is-active" data-filter="all">全部</button>
       <button type="button" data-filter="todo">待使用</button>
       <button type="button" data-filter="using">使用中</button>
-      <button type="button" data-filter="pay">待付款</button>
       <button type="button" data-filter="done">已完成</button>
       <button type="button" data-filter="killed">已终止</button>
     </div>
@@ -328,6 +327,21 @@
     }
 
     /* ---------------- 数据转换 ---------------- */
+    /* 订单状态：唯一标准（后台与用户端保持一致）
+       后端返回 state 就直接用；没有才按 status + openCount + endReason 推导。 */
+    function resolveState(o) {
+      var s = String(o.state || '').toLowerCase();
+      if (s === 'reserved' || s === 'using' || s === 'completed' || s === 'terminated') return s;
+
+      if (o.status === 'closed') {
+        return (o.endReason === 'terminated' || isTerminated(o.orderId))
+          ? 'terminated' : 'completed';
+      }
+      if (o.status === 'active') return (o.openCount > 0) ? 'using' : 'reserved';
+
+      return 'reserved';
+    }
+
     function mapOrder(o) {
       var created  = (o.createdAt || 0) * 1000;
       var ended    = (o.endedAt || 0) * 1000;
@@ -336,23 +350,22 @@
                    ? Math.max(0, Math.floor(((ended || Date.now()) - from) / 1000))
                    : 0;
 
-      var killed   = isTerminated(o.orderId) || o.endReason === 'terminated';
+      var rs       = resolveState(o);
+      var killed   = rs === 'terminated';
       var isClosed = o.status === 'closed';
 
-      /* 状态映射：
-         created（未缴押金）→ 待付款
-         已缴押金、没开过门  → 待使用
-         已缴押金、开过门    → 使用中
-         closed              → 已完成（或被终止） */
+      /* 状态映射（与用户端同一套标准）：
+         created 未缴押金 → 未成单，不显示
+         reserved         → 待使用
+         using            → 使用中
+         completed        → 已完成
+         terminated       → 已终止 */
       var filter, state;
-      if (killed)                 { filter = 'killed'; state = '已终止'; }
-      else if (isClosed)          { filter = 'done';   state = '已完成'; }
-      else if (o.status === 'created' && !o.depositedAt) { filter = 'pay'; state = '待付款'; }
-      /* 付了押金不等于“使用中”：
-         只有真正开过一次锁（openCount > 0）才算使用中；
-         已付押金但还没开门的，一律算待使用。 */
-      else if (o.status === 'active' && o.openCount > 0) { filter = 'using'; state = '使用中'; }
-      else                        { filter = 'todo';   state = '待使用'; }
+      if (o.status === 'created' && !o.depositedAt) { filter = 'invalid'; state = '未成单'; }
+      else if (rs === 'terminated')  { filter = 'killed'; state = '已终止'; }
+      else if (rs === 'completed')   { filter = 'done';   state = '已完成'; }
+      else if (rs === 'using')       { filter = 'using';  state = '使用中'; }
+      else                           { filter = 'todo';   state = '待使用'; }
 
       return {
         raw:      o,
@@ -380,6 +393,7 @@
       var kw = keyword.trim().toLowerCase();
 
       return allOrders.map(mapOrder).filter(function (o) {
+        if (o.filter === 'invalid') return false;   /* 建单未缴押金：不算订单，不显示 */
         if (filterTab !== 'all' && o.filter !== filterTab) return false;
         if (!kw) return true;
         return (o.orderId || '').toLowerCase().indexOf(kw) >= 0
@@ -422,7 +436,7 @@
                   ? '　<span style="color:#8A8A8A">已付押金，尚未开门，暂不计费</span>'
                   : '　时长 ' + dur(o.secs) + (o.fee ? '　费用 ¥ ' + o.fee.toFixed(2) : ''))) +
             (o.emgCode ? '<br>应急码 ' + esc(o.emgCode) + (o.emgAt ? '（' + hm(o.emgAt) + ' 申领，当天有效）' : '（当天有效）') : '') +
-            (((o.filter === 'todo' || o.filter === 'pay') && o.reserveFrom)
+            ((o.filter === 'todo' && o.reserveFrom)
               ? '<br>预约已 <span class="js-age" data-from="' + o.reserveFrom + '"></span>'
               : '') +
           '</p>' +

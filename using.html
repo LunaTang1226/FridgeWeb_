@@ -488,10 +488,16 @@
       if (!myRealId) return;
       api('GET', '/api/order/' + encodeURIComponent(myRealId))
         .then(function (o) {
-          if (o && o.status === 'closed') {
-            stopByCloud(o.endReason === 'terminated'
+          if (!o) return;
+          var s = String(o.state || '').toLowerCase();
+          var byServer = (s === 'terminated') || (o.endReason === 'terminated');
+
+          if (o.status === 'closed') {
+            stopByCloud(byServer
               ? '该订单已被管理员终止，2 秒后进入结算'
               : '该订单已在云端结束，2 秒后进入结算');
+          } else if (s === 'terminated') {
+            stopByCloud('该订单已被管理员终止，2 秒后进入结算');
           }
         })
         .catch(function () { /* 网络没通就等下一次，不弹错 */ });

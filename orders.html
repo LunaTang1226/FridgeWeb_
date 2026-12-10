@@ -163,6 +163,12 @@
     color: var(--brand);
   }
 
+  /* 被强行终止：红色，和“已完成”区分开 */
+  .order__state.is-kill {
+    color: #C0392B;
+    font-weight: 500;
+  }
+
   .order__meta {
     margin-top: 10px;
     font-size: 12px;
@@ -478,7 +484,7 @@
         return '<article class="order">' +
           '<div class="order__head">' +
             '<span class="order__code">格口 ' + o.code + '</span>' +
-            '<span class="order__state">' + o.state + '</span>' +
+            '<span class="order__state' + (/已终止|已结束/.test(o.state) ? ' is-kill' : '') + '">' + o.state + '</span>' +
           '</div>' +
           '<p class="order__meta">订单编号：' + o.no + (o.isLocal ? '（本地）' : '') +
             '<br>开锁时间：' + timeLine + liveDur + ageLine + '</p>' +
@@ -487,19 +493,51 @@
       }).join('');
     }
 
+    /* ---------------- 订单状态：唯一标准 ----------------
+       后端返回 state 就直接用；没有才按 status + openCount + endReason 推导。
+       规则：reserved 待使用 / using 使用中 / completed 已完成 / terminated 已终止 */
+    function isLocalTerminated(id) {
+      if (!id) return false;
+      try {
+        var arr = JSON.parse(localStorage.getItem('sf_terminated_list') || '[]');
+        if (Array.isArray(arr) && arr.some(function (x) {
+          return x && (x.no === id || x.orderId === id);
+        })) return true;
+
+        var one = JSON.parse(localStorage.getItem('sf_terminated') || 'null');
+        return !!(one && (one.no === id || one.orderId === id));
+      } catch (e) { return false; }
+    }
+
+    function resolveState(o) {
+      var s = String(o.state || '').toLowerCase();
+      if (s === 'reserved' || s === 'using' || s === 'completed' || s === 'terminated') return s;
+
+      if (o.status === 'closed') {
+        return (o.endReason === 'terminated' || isLocalTerminated(o.orderId))
+          ? 'terminated' : 'completed';
+      }
+      if (o.status === 'active') return (o.openCount > 0) ? 'using' : 'reserved';
+
+      return 'reserved';
+    }
+
     /* 云端订单 → 页面结构 */
     function mapCloudOrder(o) {
+      /* 建单未缴押金：不算订单，不显示 */
+      if (o.status === 'created' && !o.depositedAt) return null;
+
       var created = (o.createdAt || 0) * 1000;
       var ended   = (o.endedAt || 0) * 1000;
       var start   = ((o.depositedAt || 0) * 1000) || created;
 
-      var isClosed = o.status === 'closed';
+      var rs = resolveState(o);
 
       var filter, state;
-      if (isClosed) { filter = 'done'; state = '已完成'; }
-      else if (o.status === 'created' && !o.depositedAt) { filter = 'pay'; state = '待付款'; }
-      else if (o.openCount > 0) { filter = 'using'; state = '使用中'; }
-      else { filter = 'todo'; state = '待使用'; }
+      if (rs === 'terminated')     { filter = 'killed'; state = '已终止'; }
+      else if (rs === 'completed') { filter = 'done';   state = '已完成'; }
+      else if (rs === 'using')     { filter = 'using';  state = '使用中'; }
+      else                         { filter = 'todo';   state = '待使用'; }
 
       return {
         code:     o.grid || '—',
@@ -507,11 +545,13 @@
         filter:   filter,
         no:       o.orderId || '—',
         isLocal:  false,
-        billFrom: (!isClosed && o.openCount > 0) ? start : 0,
+        billFrom: rs === 'using' ? start : 0,
         reserveFrom: created,
         time:     created ? hm(created) : '—',
         endTime:  ended ? hm(ended) : '',
-        href:     filter === 'done' ? '' : (filter === 'using' ? 'using.html' : 'unlock.html')
+        href:     (rs === 'completed' || rs === 'terminated')
+                    ? ''
+                    : (rs === 'using' ? 'using.html' : 'unlock.html')
       };
     }
 
@@ -537,7 +577,7 @@
             cloudNote = '云端暂无记录，下面显示本机记录';
             return;
           }
-          orders = list.map(mapCloudOrder);
+          orders = list.map(mapCloudOrder).filter(function (x) { return !!x; });
           cloudNote = '';
         })
         .catch(function () {
