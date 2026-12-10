@@ -59,13 +59,13 @@
   /* ============ 页面标题 ============ */
   .title {
     position: absolute;
-    top: 54px;
+    top: 30px;
     left: 0;
     right: 0;
     text-align: center;
-    font-size: 16px;
+    font-size: 20px;
     font-weight: 700;
-    line-height: 1;
+    line-height: 1.1;
     color: #000000;
   }
 
@@ -74,12 +74,12 @@
     position: absolute;
     left: 27.5px;
     right: 27.5px;
-    top: 71px;
+    top: 62px;
     text-align: center;
-    font-size: 11px;
-    font-weight: 300;
+    font-size: 14px;
+    font-weight: 500;
     line-height: 1.2;
-    color: #8A8A8A;
+    color: #AB3737;
   }
 
   /* ============ 三个区块 ============ */
@@ -227,12 +227,11 @@
 
   /* ============ 状态图例 ============ */
   .legend {
-    /* 钉在画布底部、按钮上方：fixed 相对缩放后的画布定位，不随内容滚动 */
-    position: fixed;
+    /* 跟随内容滚动：放在大格口卡片下方，滚到底时正好落在按钮上方 */
+    position: absolute;
     left: 27px;
     right: 27px;
-    bottom: 118px;
-    z-index: 6;
+    top: 695px;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -346,7 +345,7 @@
 
     <h1 class="title">点击选择格口</h1>
 
-    <p class="seal-tip">放入前请确保容器密闭，未密封的汤水、生鲜请勿放入</p>
+    <p class="seal-tip">放入前请确保密闭，未密封汤水、生鲜勿放</p>
 
     <section class="card card--s">
       <p class="card__label">小格口 1.5L<span class="rec-tag">AI推荐</span></p>
@@ -382,6 +381,7 @@
 
   </main>
 
+<script src="config.js"></script>
 <script>
   (function () {
 
