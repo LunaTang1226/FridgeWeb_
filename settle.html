@@ -337,8 +337,10 @@
       var realId = '';
       try { realId = localStorage.getItem('sf_real_order') || ''; } catch (e) {}
 
+      /* 云端关单必须确认成功：失败不能吞掉，
+         否则本地记录清了、云端还挂着“使用中” */
       var closeReal = realId
-        ? api('POST', '/api/order/' + realId + '/end', {}).catch(function () {})
+        ? api('POST', '/api/order/' + realId + '/end', {})
         : Promise.resolve();
 
       Promise.all([
@@ -382,6 +384,12 @@
           localStorage.removeItem('sf_real_order');
         } catch (e) {}
         window.location.href = 'index.html';
+      }).catch(function (e) {
+        /* 云端没确认关闭：不清本地、不跳转，让用户重试 */
+        toast.hidden = true;
+        payBtn.disabled = false;
+        alert('结束没有确认成功：' + ((e && e.message) || '云端没响应') +
+              '\n请检查网络后重试，不要直接关掉页面。');
       });
     });
 

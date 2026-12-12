@@ -232,33 +232,40 @@
     payBtn.addEventListener('click', function () {
       payBtn.disabled = true;          /* 防止连点重复下单 */
 
-      /* 押金已付：落一条“待使用”订单的时间戳，并清掉上一单的待支付标记 */
-      try {
-        localStorage.setItem('sf_order_created', Date.now());
-        localStorage.removeItem('sf_pending_pay');
-      } catch (e) {}
-
-      paidToast.hidden = false;
-
-      /* 真实建单 + 缴押金；失败只打印，不影响流程 */
       var gridCode = localStorage.getItem('selectedGrid') || '';
       var uidCode  = (window.SF_USER && SF_USER.uid) || '';
-      var real = api('POST', '/api/order/create', { grid: gridCode, uid: uidCode })
+
+      /* 先把押金真正缴到云端，确认成功后才算“支付成功”。
+         以前是先弹“支付成功”、云端失败也照跳，结果云端可能根本没有这单。 */
+      var pay = api('POST', '/api/order/create', { grid: gridCode, uid: uidCode })
         .then(function (o) {
           return api('POST', '/api/order/' + o.orderId + '/deposit', {})
             .then(function () {
-              try { localStorage.setItem('sf_real_order', o.orderId); } catch (e) {}
+              try {
+                localStorage.setItem('sf_real_order', o.orderId);
+                localStorage.setItem('sf_order_created', Date.now());
+                localStorage.removeItem('sf_pending_pay');
+              } catch (e) {}
             });
         })
-        .catch(function () {
-          console.log('[checkout] 真实建单失败，已跳过');
-        });
+        .then(function () { return 'ok'; })
+        .catch(function (e) { return 'fail:' + ((e && e.message) || '网络异常'); });
 
-      /* 弹窗至少停 2 秒，并等真实建单结束再跳 */
-      var minWait = new Promise(function (resolve) { setTimeout(resolve, 2000); });
+      Promise.all([
+        pay,
+        new Promise(function (resolve) { setTimeout(resolve, 900); })
+      ]).then(function (r) {
+        var res = r[0];
 
-      Promise.all([minWait, real]).then(function () {
-        window.location.href = 'unlock.html';
+        if (res !== 'ok') {
+          payBtn.disabled = false;
+          alert('支付没有成功：' + String(res).replace('fail:', '') +
+                '\n押金未扣除，请检查网络后重试。');
+          return;
+        }
+
+        paidToast.hidden = false;
+        setTimeout(function () { window.location.href = 'unlock.html'; }, 1400);
       });
     });
 
