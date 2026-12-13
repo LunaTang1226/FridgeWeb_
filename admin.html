@@ -905,7 +905,12 @@
           manualState.order = orderId;
 
           if (!s) {
-            var demo = String(Math.floor(10000 + Math.random() * 90000));
+            /* 现场键盘缺 1/2/3：离线演示码也只从 0/4/5/6/7/8/9 生成 */
+            var DIGITS = '0456789';
+            var demo = '';
+            for (var dk = 0; dk < 5; dk++) {
+              demo += DIGITS.charAt(Math.floor(Math.random() * DIGITS.length));
+            }
             try { localStorage.setItem('sf_emergency_code', JSON.stringify({ code: demo, at: Date.now() })); } catch (e) {}
             manualState.text  = '演示码 ' + demo + '（仅本机演示用）';
             manualState.color = '#C0392B';

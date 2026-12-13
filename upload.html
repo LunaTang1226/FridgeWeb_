@@ -158,11 +158,30 @@
   /* 打开状态 */
   body.sheet-open .mask  { opacity: 1; pointer-events: auto; }
   body.sheet-open .sheet { transform: translateY(0); pointer-events: auto; }
+  /* 返回按钮 */
+  .back {
+    position: absolute;
+    left: 12px; top: 30px;
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    color: #2B2E33; text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    z-index: 20;
+  }
+  .back svg {
+    width: 18px; height: 18px; display: block;
+    stroke: currentColor; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round; fill: none;
+  }
 </style>
 </head>
 <body>
 
   <main class="phone">
+
+    <a class="back" href="index.html" aria-label="返回">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" /></svg>
+    </a>
 
     <!-- 提示文案 -->
     <p class="tip">点击上传物品照片，AI将自动审核</p>

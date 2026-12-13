@@ -171,11 +171,30 @@
 
   .action:hover  { background: #A6C9E4; }
   .action:active { background: #9BC0DE; }
+  /* 返回按钮 */
+  .back {
+    position: absolute;
+    left: 12px; top: 30px;
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    color: #2B2E33; text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    z-index: 20;
+  }
+  .back svg {
+    width: 18px; height: 18px; display: block;
+    stroke: currentColor; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round; fill: none;
+  }
 </style>
 </head>
 <body>
 
   <main class="phone">
+
+    <a class="back" href="upload.html" aria-label="返回重新上传">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" /></svg>
+    </a>
 
     <!-- ============ 状态一：加载中（默认显示） ============ -->
     <section class="state" id="stateLoading">

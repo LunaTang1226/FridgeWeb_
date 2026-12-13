@@ -340,11 +340,30 @@
   .spinner span:nth-child(8) { transform: rotate(315deg); opacity: .16; }
 
   @keyframes spinner-rotate { to { transform: rotate(360deg); } }
+  /* 返回按钮（固定在左上，不随内容滚动） */
+  .back {
+    position: absolute;
+    left: 12px; top: 30px;
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    color: #2B2E33; text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    z-index: 20;
+  }
+  .back svg {
+    width: 18px; height: 18px; display: block;
+    stroke: currentColor; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round; fill: none;
+  }
 </style>
 </head>
 <body>
 
   <main class="phone">
+
+    <a class="back" href="index.html" aria-label="返回首页">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" /></svg>
+    </a>
 
     <div class="scroll">
 

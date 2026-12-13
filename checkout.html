@@ -168,11 +168,40 @@
     color: #000000;
     letter-spacing: 0.2px;
   }
+  /* 返回 / 取消预订 */
+  .back {
+    position: absolute;
+    left: 12px; top: 30px;
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    color: #2B2E33; text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    z-index: 20;
+  }
+  .back svg {
+    width: 18px; height: 18px; display: block;
+    stroke: currentColor; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round; fill: none;
+  }
+  .cancel {
+    position: absolute;
+    left: 0; right: 0; bottom: 122px;
+    text-align: center;
+    font-size: 13px;
+    color: #6E7378;
+    text-decoration: underline;
+    z-index: 20;
+  }
 </style>
 </head>
 <body>
 
   <main class="phone">
+
+    <a class="back" href="index.html" aria-label="取消预订"
+       onclick="try{localStorage.removeItem('selectedGrid');localStorage.removeItem('sf_order_created');localStorage.removeItem('sf_pending_pay');localStorage.removeItem('sf_order_no');localStorage.removeItem('sf_real_order');}catch(e){}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" /></svg>
+    </a>
 
     <h1 class="title">订单确认</h1>
 
@@ -188,6 +217,9 @@
       <p>柜口编号：<span id="gridNo">C01</span></p>
       <p>支付方式：微信支付</p>
     </section>
+
+    <a class="cancel" href="index.html"
+       onclick="try{localStorage.removeItem('selectedGrid');localStorage.removeItem('sf_order_created');localStorage.removeItem('sf_pending_pay');localStorage.removeItem('sf_order_no');localStorage.removeItem('sf_real_order');}catch(e){}">不想预约了，取消预订</a>
 
     <button class="pay-btn" type="button" id="payBtn">立即支付</button>
 
