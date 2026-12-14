@@ -147,3 +147,53 @@
     window.visualViewport.addEventListener('resize', fit);
   }
 })();
+
+/* ============ 联系管理员：右上角小按钮，点一下复制电话号码 ============ */
+(function () {
+  var PHONE = '19098113205';
+
+  if (!document.querySelector('.phone')) return;
+  if (/admin/i.test(location.pathname)) return;      /* 管理端不需要 */
+
+  function toast(msg) {
+    var t = document.createElement('div');
+    t.textContent = msg;
+    t.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);' +
+      'background:rgba(0,0,0,.8);color:#fff;font-size:13px;padding:9px 16px;' +
+      'border-radius:8px;z-index:99999;white-space:nowrap;pointer-events:none';
+    document.body.appendChild(t);
+    setTimeout(function () { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; }, 1500);
+    setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 1900);
+  }
+
+  window.copyAdminPhone = function () {
+    function done() { toast('已复制管理员电话 ' + PHONE); }
+    function fail() { toast('管理员电话：' + PHONE); }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(PHONE).then(done, fail);
+    } else {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = PHONE;
+        ta.style.cssText = 'position:fixed;left:-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        done();
+      } catch (e) { fail(); }
+    }
+  };
+
+  var btn = document.createElement('a');
+  btn.setAttribute('aria-label', '联系管理员');
+  btn.setAttribute('title', '联系管理员');
+  btn.textContent = '联';
+  btn.style.cssText = 'position:fixed;right:10px;top:24px;width:32px;height:32px;' +
+    'border-radius:50%;background:#ffffff;border:1px solid #D5D8DD;box-sizing:border-box;' +
+    'display:flex;align-items:center;justify-content:center;font-size:13px;' +
+    'color:#2B6EB5;text-decoration:none;z-index:99998;box-shadow:0 2px 6px rgba(0,0,0,.12)';
+  btn.addEventListener('click', function (e) { e.preventDefault(); window.copyAdminPhone(); });
+  document.body.appendChild(btn);
+})();

@@ -170,6 +170,42 @@
     color: #6E7378;
   }
 
+  /* 应急码无效 → 备用电池说明 */
+  .invalid-link {
+    display: inline-block;
+    margin-top: 10px;
+    font-size: 11px;
+    color: #C0392B;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .battery-tip {
+    margin: 10px auto 0;
+    width: 290px;
+    text-align: left;
+    font-size: 12px;
+    line-height: 1.6;
+    color: #4A4F57;
+    background: #FFFFFF;
+    border: 1px solid #E5E6E8;
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .battery-tip p { margin: 0; }
+  .battery-img {
+    margin: 8px 0;
+    height: 90px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #F0F2F5;
+    border-radius: 6px;
+    font-size: 11px;
+    color: #A9AEB6;
+  }
+  .battery-contact { margin-top: 6px !important; font-size: 11px; }
+  .battery-contact a { color: #C0392B; text-decoration: underline; cursor: pointer; }
+
   /* ============ 主按钮 ============ */
   .main-btn {
     position: absolute;
@@ -293,7 +329,14 @@
       <div class="pwd-cloud" id="pwdCloud" hidden>
         <p class="pwd-cloud__label">云端下发的一次性密码</p>
         <p class="pwd-cloud__code" id="pwdCloudCode">—</p>
-        <p class="pwd-cloud__note">在门锁键盘上输入这 5 位，按 # 确认 · 密码当天有效</p>
+        <p class="pwd-cloud__note">在门锁键盘输入这 5 位，按 # 确认 · 当天有效<br><b style="color:#C0392B">用完后请将密码锁拨回复位到 000</b></p>
+
+        <a class="invalid-link" id="invalidLink">应急码无效？点此查看解决办法</a>
+        <div class="battery-tip" id="batteryTip" hidden>
+          <p>请打开柜门后方的开关，切换到备用电池后再试。</p>
+          <div class="battery-img">备用电池开关示意图（明天补图）</div>
+          <p class="battery-contact">切换不管用？<a id="contactAdmin2">联系管理员（复制电话）</a></p>
+        </div>
       </div>
       <input class="pwd-input" id="pwdInput" type="text" inputmode="numeric"
              autocomplete="off" maxlength="5" placeholder="请输入 5 位一次性密码">
@@ -486,6 +529,22 @@
     pwdHint.addEventListener('click', function () {
       requestEmergency(true);
     });
+
+    /* 应急码无效 → 展开备用电池说明 */
+    var invalidLink = document.getElementById('invalidLink');
+    if (invalidLink) {
+      invalidLink.addEventListener('click', function () {
+        var t = document.getElementById('batteryTip');
+        if (t) t.hidden = !t.hidden;
+      });
+    }
+    var contactAdmin2 = document.getElementById('contactAdmin2');
+    if (contactAdmin2) {
+      contactAdmin2.addEventListener('click', function () {
+        if (window.copyAdminPhone) window.copyAdminPhone();
+        else alert('管理员电话：19098113205');
+      });
+    }
 
     var API = FRIDGE_API.lock;
 
