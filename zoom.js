@@ -152,7 +152,8 @@
 (function () {
   var PHONE = '19098113205';
 
-  if (!document.querySelector('.phone')) return;
+  var phone = document.querySelector('.phone');
+  if (!phone) return;
   if (/admin/i.test(location.pathname)) return;      /* 管理端不需要 */
 
   function toast(msg) {
@@ -190,10 +191,10 @@
   btn.setAttribute('aria-label', '联系管理员');
   btn.setAttribute('title', '联系管理员');
   btn.textContent = '联';
-  btn.style.cssText = 'position:fixed;right:10px;top:24px;width:32px;height:32px;' +
+  btn.style.cssText = 'position:absolute;right:10px;top:24px;width:32px;height:32px;' +
     'border-radius:50%;background:#ffffff;border:1px solid #D5D8DD;box-sizing:border-box;' +
     'display:flex;align-items:center;justify-content:center;font-size:13px;' +
     'color:#2B6EB5;text-decoration:none;z-index:99998;box-shadow:0 2px 6px rgba(0,0,0,.12)';
   btn.addEventListener('click', function (e) { e.preventDefault(); window.copyAdminPhone(); });
-  document.body.appendChild(btn);
+  phone.appendChild(btn);
 })();

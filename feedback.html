@@ -258,6 +258,8 @@
 
   </main>
 
+<script src="config.js"></script>
+<script src="user.js"></script>
 <script>
   (function () {
 
@@ -282,12 +284,32 @@
     var toast     = document.getElementById('toast');
 
     submitBtn.addEventListener('click', function () {
-      submitBtn.disabled = true;
-      toast.hidden = false;
+      var content = (text.value || '').trim();
+      if (!content) { alert('请先写一句具体建议'); return; }
 
-      setTimeout(function () {
-        window.location.href = 'profile.html';
-      }, 1800);
+      var stars = document.querySelectorAll('#stars button.is-on').length;
+      var API = (window.FRIDGE_API && FRIDGE_API.lock) || '';
+      var uid = (window.SF_USER && SF_USER.uid) || '';
+
+      submitBtn.disabled = true;
+
+      fetch(API + '/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid: uid, rating: stars, text: content, createdAt: Date.now() })
+      })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json().catch(function () { return {}; });
+      })
+      .then(function () {
+        toast.hidden = false;
+        setTimeout(function () { window.location.href = 'profile.html'; }, 1600);
+      })
+      .catch(function (e) {
+        submitBtn.disabled = false;
+        alert('提交失败：' + e.message + '\n请检查网络后重试');
+      });
     });
 
   })();

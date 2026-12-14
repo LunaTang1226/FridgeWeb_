@@ -470,6 +470,7 @@
       <div class="result-card is-empty" id="deviceResult">尚未获取，点击下方按钮生成体检单</div>
       <button class="fetch-btn" type="button" id="deviceBtn">获取设备体检单</button>
       <p class="demo-note">调用 /api/analyze，单次约 10~30 秒</p>
+      <div class="result-card is-empty" id="feedbackList" style="margin-top:12px">用户建议：切到本页后加载</div>
     </div>
 
     <div class="panel" id="panel-demand" hidden>
@@ -818,30 +819,71 @@
       '</div>';
     }
 
-    /* 告警搬到设备体检页 */
+    /* 设备体检页：异常告警（本地记录 + 云端真实异常） */
     function renderAlerts() {
       var box = document.getElementById('alertBox');
       if (!box) return;
 
-      var alerts = [];
-      try { alerts = JSON.parse(localStorage.getItem('sf_alerts') || '[]'); } catch (e) {}
-      if (!Array.isArray(alerts)) alerts = [];
-
-      var reports = [];
-      try { reports = JSON.parse(localStorage.getItem('sf_reports') || '[]'); } catch (e) {}
-      if (!Array.isArray(reports)) reports = [];
-
       var rows = [];
-      reports.slice(0, 5).forEach(function (r) {
-        rows.push('用户举报：' + (r.reason || '未说明') + (r.code ? '（格口 ' + r.code + '）' : ''));
-      });
-      alerts.slice(0, 5).forEach(function (a) { rows.push(a.text || '开锁异常'); });
+      try {
+        var reports = JSON.parse(localStorage.getItem('sf_reports') || '[]');
+        if (Array.isArray(reports)) reports.slice(0, 5).forEach(function (r) {
+          rows.push('用户举报：' + (r.reason || '未说明') + (r.code ? '（格口 ' + r.code + '）' : ''));
+        });
+      } catch (e) {}
+      try {
+        var alerts = JSON.parse(localStorage.getItem('sf_alerts') || '[]');
+        if (Array.isArray(alerts)) alerts.slice(0, 5).forEach(function (a) { rows.push(a.text || '开锁异常'); });
+      } catch (e) {}
 
-      var html = '<p class="alert__title">异常告警</p>';
-      if (!rows.length) html += '<span>暂无异常记录</span>';
-      else rows.slice(0, 5).forEach(function (t) { html += '<p class="alert__row">' + t + '</p>'; });
+      function draw() {
+        var html = '<p class="alert__title">异常告警</p>';
+        if (!rows.length) html += '<span>暂无异常记录</span>';
+        else rows.forEach(function (t) { html += '<p class="alert__row">' + esc(t) + '</p>'; });
+        box.innerHTML = html;
+      }
+      draw();
 
-      box.innerHTML = html;
+      /* 拉云端真实异常：设备离线、应急码被使用等 */
+      if (adminToken) {
+        fetchJson('GET', '/api/admin/alerts')
+          .then(function (d) {
+            var arr = (d && (d.alerts || d.list || d.events || d.items)) || [];
+            arr.slice(0, 8).forEach(function (a) {
+              var txt = a.text || a.message || a.type || '异常';
+              if (rows.indexOf(txt) === -1) rows.push(txt);
+            });
+            draw();
+          })
+          .catch(function () {});
+      }
+    }
+
+    /* 设备体检页：用户建议列表 */
+    function renderFeedbackList() {
+      var el = document.getElementById('feedbackList');
+      if (!el) return;
+      if (!adminToken) { el.textContent = '用户建议：未登录，无法加载'; return; }
+      el.textContent = '用户建议：加载中…';
+
+      fetchJson('GET', '/api/admin/feedback')
+        .then(function (d) {
+          var list = (d && (d.feedback || d.list || d.items)) || [];
+          if (!list.length) { el.textContent = '用户建议：暂无'; return; }
+          var html = '<p style="font-weight:700;margin:0 0 8px;color:#000">用户建议（' + list.length + '）</p>';
+          list.slice(0, 10).forEach(function (f) {
+            var t = f.text || f.content || f.message || '';
+            var star = f.rating ? ('★ ' + f.rating + '　') : '';
+            var when = f.createdAt ? new Date(Number(f.createdAt)).toLocaleString() : '';
+            html += '<div style="padding:8px 0;border-top:1px solid #ECEFF3;font-size:12px;line-height:1.6;color:#3A3A3A">' +
+              (star ? '<b style="color:#E6A817">' + star + '</b>' : '') +
+              esc(t) +
+              (when ? '<br><span style="color:#999;font-size:11px">' + when + '</span>' : '') +
+            '</div>';
+          });
+          el.innerHTML = html;
+        })
+        .catch(function () { el.textContent = '用户建议：未连上云端'; });
     }
 
     /* 概览渲染入口 */
@@ -1034,7 +1076,7 @@
           panels[key].hidden = (key !== btn.dataset.tab);
         });
 
-        if (btn.dataset.tab === 'device') renderOverview();
+        if (btn.dataset.tab === 'device') { renderOverview(); renderFeedbackList(); }
       });
     });
 
