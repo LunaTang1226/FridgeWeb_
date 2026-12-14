@@ -856,6 +856,21 @@
             draw();
           })
           .catch(function () {});
+
+        /* 用户举报也归到「异常告警」 */
+        fetchJson('GET', '/api/admin/feedback')
+          .then(function (d) {
+            var list = (d && (d.feedback || d.list || d.items)) || [];
+            list.forEach(function (f) {
+              if ((f.type || '') === 'report') {
+                var txt = '用户举报：' + (f.text || f.content || '未说明') +
+                          (f.code ? '（格口 ' + f.code + '）' : '');
+                if (rows.indexOf(txt) === -1) rows.push(txt);
+              }
+            });
+            draw();
+          })
+          .catch(function () {});
       }
     }
 
@@ -869,6 +884,8 @@
       fetchJson('GET', '/api/admin/feedback')
         .then(function (d) {
           var list = (d && (d.feedback || d.list || d.items)) || [];
+          /* 举报归到「异常告警」，这里只显示建议 */
+          list = list.filter(function (f) { return (f.type || 'suggestion') !== 'report'; });
           if (!list.length) { el.textContent = '用户建议：暂无'; return; }
           var html = '<p style="font-weight:700;margin:0 0 8px;color:#000">用户建议（' + list.length + '）</p>';
           list.slice(0, 10).forEach(function (f) {
