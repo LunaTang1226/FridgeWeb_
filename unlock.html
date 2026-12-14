@@ -193,15 +193,19 @@
   }
   .battery-tip p { margin: 0; }
   .battery-img {
+    display: block;
+    width: 100%;
     margin: 8px 0;
-    height: 90px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #F0F2F5;
     border-radius: 6px;
+    cursor: zoom-in;
+  }
+  .reset-link {
+    display: inline-block;
+    margin-top: 8px;
     font-size: 11px;
-    color: #A9AEB6;
+    color: #2B6EB5;
+    text-decoration: underline;
+    cursor: pointer;
   }
   .battery-contact { margin-top: 6px !important; font-size: 11px; }
   .battery-contact a { color: #C0392B; text-decoration: underline; cursor: pointer; }
@@ -247,6 +251,17 @@
     font-weight: 400;
     line-height: 1.5;
     text-align: center;
+  }
+
+  /* 失败后“柜门已开，继续使用”入口 */
+  .continue-link {
+    position: absolute;
+    left: 0; right: 0; top: 50px;
+    text-align: center;
+    font-size: 13px;
+    color: #2B6EB5;
+    text-decoration: underline;
+    z-index: 15;
   }
 
   /* ============ 开锁弹窗 ============ */
@@ -331,10 +346,11 @@
         <p class="pwd-cloud__code" id="pwdCloudCode">—</p>
         <p class="pwd-cloud__note">在门锁键盘输入这 5 位，按 # 确认 · 当天有效<br><b style="color:#C0392B">用完后请将密码锁拨回复位到 000</b></p>
 
+        <a class="reset-link" id="resetGuideLink">查看密码锁复位方法（图）</a><br>
         <a class="invalid-link" id="invalidLink">应急码无效？点此查看解决办法</a>
         <div class="battery-tip" id="batteryTip" hidden>
           <p>请打开柜门后方的开关，切换到备用电池后再试。</p>
-          <div class="battery-img">备用电池开关示意图（明天补图）</div>
+          <img class="battery-img viewable" src="img/lock-switch.png" alt="锁盒备用电池开关示意图" loading="lazy">
           <p class="battery-contact">切换不管用？<a id="contactAdmin2">联系管理员（复制电话）</a></p>
         </div>
       </div>
@@ -354,6 +370,7 @@
 
     <!-- 失败提示：顶部一条，6 秒自动消失，不挡密码 -->
     <div class="fail-bar" id="failBar" hidden></div>
+    <a class="continue-link" id="continueLink" hidden>柜门已经打开了？点此继续使用 →</a>
 
   </main>
 
@@ -420,6 +437,7 @@
       if (!failBar) return;
       failBar.textContent = text;
       failBar.hidden = false;
+      failBar.onclick = function () { failBar.hidden = true; };   /* 点一下直接关掉 */
       if (failTimer) clearTimeout(failTimer);
       failTimer = setTimeout(function () { failBar.hidden = true; }, 6000);
     }
@@ -545,6 +563,12 @@
         else alert('管理员电话：19098113205');
       });
     }
+    var resetGuideLink = document.getElementById('resetGuideLink');
+    if (resetGuideLink) {
+      resetGuideLink.addEventListener('click', function () {
+        if (window.openImage) window.openImage('img/reset-guide.jpg', '密码锁复位方法');
+      });
+    }
 
     var API = FRIDGE_API.lock;
 
@@ -588,11 +612,14 @@
       try {
         var op = await api('POST', '/api/open', { orderId: orderId });
 
-        for (var i = 0; i < 15; i++) {
-          await sleep(400);
+        /* 门锁回执有时较慢：最多等约 15 秒，别过早判失败 */
+        for (var i = 0; i < 30; i++) {
+          await sleep(500);
           var t = await api('GET', '/api/task/' + op.taskId);
+          var r = String((t && t.result) || '').toLowerCase();
           if (t.status === 'done') {
-            return { ok: t.result === 'OK', why: t.result === 'OK' ? 'ok' : 'device_reject' };
+            var okRes = (r === 'ok' || r === 'success' || r === '0' || r === 'true');
+            return { ok: okRes, why: okRes ? 'ok' : 'device_reject' };
           }
           if (t.status === 'failed') {
             return { ok: false, why: 'device_fail', msg: t.result || '' };
@@ -625,25 +652,29 @@
         if (res.why === 'no_order') {
           text = '还没有建单，请返回重新下单';
         } else if (res.why === 'timeout') {
-          text = '门锁 6 秒内没有回执，可能没连上网关';
+          text = '等待门锁回执超时（约 15 秒），柜门可能已开但没收到回执';
         } else if (res.why === 'device_fail') {
           text = '门锁执行失败' + (res.msg ? '：' + res.msg : '');
         } else if (res.why === 'device_reject') {
           text = '门锁拒绝了这次开锁';
         } else if (res.why === 'api_error') {
-          if (res.status === 503)      text = '门锁通道离线，云端没连上柜子';
+          if (res.status === 503)      text = '云端显示门锁离线（若柜门已开可直接继续）';
           else if (res.status === 403) text = '订单状态不对，请重新下单';
           else if (res.status === 404) text = '云端找不到这个订单';
           else                         text = '连不上服务器' + (res.msg ? '：' + res.msg : '');
         }
 
-        showFail(text + '；可用下方一次性密码');
+        showFail(text + '；也可用下方一次性密码');
 
+        /* 关键：把两个开锁按钮都恢复，否则第二次点没反应 */
         var retryBtn = document.getElementById('bleBtn');
-        if (retryBtn) {
-          retryBtn.disabled = false;
-          retryBtn.textContent = '重试开锁';
-        }
+        if (retryBtn) { retryBtn.disabled = false; retryBtn.textContent = '重试开锁'; }
+        var pb = document.getElementById('pwdBtn');
+        if (pb) pb.disabled = false;
+
+        /* 设备可能其实开了、只是没回执：给一个“继续使用”入口 */
+        var cl = document.getElementById('continueLink');
+        if (cl) cl.hidden = false;
 
         /* 失败后直接把密码区展开，用户不用再找入口 */
         if (pwdGroup.hidden && pwdLink) pwdLink.click();
@@ -702,6 +733,15 @@
     pwdInput.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') document.getElementById('pwdBtn').click();
     });
+
+    /* 柜门其实开了但没回执：允许手动继续使用 */
+    var continueLink = document.getElementById('continueLink');
+    if (continueLink) {
+      continueLink.addEventListener('click', function () {
+        try { localStorage.setItem('sf_start_time', Date.now()); } catch (e) {}
+        window.location.href = 'using.html';
+      });
+    }
 
   })();
 </script>

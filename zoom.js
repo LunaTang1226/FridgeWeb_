@@ -198,3 +198,42 @@
   btn.addEventListener('click', function (e) { e.preventDefault(); window.copyAdminPhone(); });
   phone.appendChild(btn);
 })();
+
+/* ============ 图片点击全屏查看（点遮罩 / 右上× 关闭） ============ */
+(function () {
+  function open(src, alt) {
+    var mask = document.createElement('div');
+    mask.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:999999;' +
+      'background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;';
+
+    var img = document.createElement('img');
+    img.src = src; img.alt = alt || '';
+    img.style.cssText = 'max-width:92%;max-height:82%;object-fit:contain;border-radius:6px;';
+
+    var close = document.createElement('div');
+    close.textContent = '×';
+    close.style.cssText = 'position:absolute;top:16px;right:18px;width:42px;height:42px;' +
+      'border-radius:50%;background:rgba(255,255,255,.2);color:#fff;font-size:28px;' +
+      'line-height:40px;text-align:center;cursor:pointer;-webkit-user-select:none;user-select:none;';
+
+    mask.appendChild(img);
+    mask.appendChild(close);
+    mask.addEventListener('click', function (e) {
+      if (e.target === mask || e.target === close) {
+        if (mask.parentNode) mask.parentNode.removeChild(mask);
+      }
+    });
+    document.body.appendChild(mask);
+  }
+
+  window.openImage = open;
+
+  /* 点 class 带 viewable 的图片即可放大 */
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t && t.tagName === 'IMG' && t.classList && t.classList.contains('viewable')) {
+      e.preventDefault();
+      open(t.currentSrc || t.src, t.alt);
+    }
+  });
+})();
