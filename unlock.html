@@ -612,8 +612,8 @@
       try {
         var op = await api('POST', '/api/open', { orderId: orderId });
 
-        /* 门锁回执有时较慢：最多等约 15 秒，别过早判失败 */
-        for (var i = 0; i < 30; i++) {
+        /* 后端一般 20 秒判超时；若后端调到 60 秒，这里等 60 秒与其对齐 */
+        for (var i = 0; i < 120; i++) {
           await sleep(500);
           var t = await api('GET', '/api/task/' + op.taskId);
           var r = String((t && t.result) || '').toLowerCase();
@@ -641,7 +641,19 @@
       toastText.textContent = '正在开锁...';
       spinner.hidden = false;
 
-      var res = await realOpen();
+      /* 显示已等待秒数，让用户知道还在进行中 */
+      var waited = 0;
+      var tipTimer = setInterval(function () {
+        waited += 1;
+        toastText.textContent = '正在开锁…已等待 ' + waited + ' 秒';
+      }, 1000);
+
+      var res;
+      try {
+        res = await realOpen();
+      } finally {
+        clearInterval(tipTimer);
+      }
 
       if (!res.ok) {
         /* 真实开锁失败，不能假装成功。 */

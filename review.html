@@ -346,7 +346,7 @@
     /* 真实接口请求：成功返回数据对象，任何失败返回 null */
     async function requestReal(base64) {
       var ctrl  = new AbortController();
-      var timer = setTimeout(function () { ctrl.abort(); }, 20000);
+      var timer = setTimeout(function () { ctrl.abort(); }, 10000);
 
       try {
         var res = await fetch(FRIDGE_API.vision + '/api/vision', {
@@ -402,18 +402,15 @@
              不放行，按“拍得不清楚”处理，让用户重拍 */
           data = { passed: false, retake: true, result: '照片识别失败，请重拍一张' };
         } else {
-          /* 隧道断了 / 超时 / 5xx / 跨域 / 字段异常：自动降级，流程继续 */
-          console.log('[review] AI 接口不可用，已降级为本地模拟结果');
-
-          /* 让「AI识别中」至少显示 1.2 秒，避免一闪而过 */
-          await new Promise(function (resolve) { setTimeout(resolve, 1200); });
-
-          data = MOCK_RESULT;
+          /* 连不到 AI 服务：不要再返回假结果（以前会假装“饮品”） */
+          await new Promise(function (resolve) { setTimeout(resolve, 600); });
+          showResult('fail', '当前服务器不在线，请联系管理员');
+          return;
         }
       } else {
-        /* 模拟：2 秒后直接给出结果 */
-        await new Promise(function (resolve) { setTimeout(resolve, 2000); });
-        data = MOCK_RESULT;
+        /* 调试开关关闭时也不给假结果 */
+        showResult('fail', '当前服务器不在线，请联系管理员');
+        return;
       }
 
       var retake = isRetake(data) || (data.passed !== true && data.passed !== false);
